@@ -109,19 +109,22 @@ def exercise(work, session):
         mouse(point, button, True)
         tick()
 
-    def glow(point, enabled=True):
+    def glow(point, enabled=True, button=0):
         x, y = point
         def cell():
-            return screen.buffer[y-1][x-1]
+            return screen.buffer[y-1][x-1 + (2 if button == 2 else 0)]
         before = cell()
-        mouse(point)
+        center = screen.buffer[y-1][x-1]
+        mouse(point, button)
         colors = set()
         end = time.monotonic() + .75
         while time.monotonic() < end:
             tick(.01)
             colors.add(cell().bg)
             assert cell().data == before.data and cell().fg == before.fg
-        mouse(point, up=True)
+            if button == 2:
+                assert screen.buffer[y-1][x-1] == center
+        mouse(point, button, True)
         assert cell().bg == before.bg, (point, before, cell())
         assert (len(colors) > 1) == enabled, (point, colors)
         tick()
@@ -137,6 +140,7 @@ def exercise(work, session):
         expect("· low")
         tick(1.2)
         glow((4, 4))
+        glow((4, 4), button=2)
         key(b"glowtest")
         expect("glowtest")
         tick()

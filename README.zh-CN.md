@@ -33,7 +33,7 @@ npm uninstall --prefix .opencode/local --offline --ignore-scripts --no-audit --n
 
 ## 点击柔光（Soft Glow）
 
-在空白处、输入框、文本和弹窗等任意位置按下鼠标左键，背景都会短暂向主题文字色混合。光晕半径从 2 列扩展到 5 列，在 500 毫秒内淡出。按住修饰键点击也有反馈，标签命令仍遵循上面的触发条件。
+在空白处、输入框、文本和弹窗等任意位置按下左键会出现实心柔光，右键则显示中心透明的光环。两者仅改变背景，半径从 2 列扩展到 5 列，在 500 毫秒内淡出。光晕跟随当前主题文字色，对比度不足时会调整明暗。按住修饰键点击也有反馈，标签命令仍仅响应左键。右键反馈需要终端将事件传给 OpenTUI。
 
 柔光默认开启。使用 `OPENCODE_CLICKABLE_GLOW=0 opencode` 可在本次启动时关闭柔光，保留标签点击功能。要长期关闭，可在 shell 配置文件中加入 `export OPENCODE_CLICKABLE_GLOW=0`。支持传入插件选项的宿主也可将 `clickGlow` 设为 `false`。
 

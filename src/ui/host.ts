@@ -45,7 +45,7 @@ interface Input {
 
 // Blank space has no target and child handlers may stop bubbling. Observe
 // the parsed event before OpenTUI adjusts split-footer coordinates in place.
-export function subscribeGlow(c: Context, press: (x: number, y: number) => void, cancel: () => void) {
+export function subscribeGlow(c: Context, press: (x: number, y: number, button: 0 | 2) => void, cancel: () => void) {
   const r = c.renderer
   const input = r as unknown as Input
   input[glowOwner]?.()
@@ -57,11 +57,11 @@ export function subscribeGlow(c: Context, press: (x: number, y: number) => void,
   const own = Object.getOwnPropertyDescriptor(input, "processSingleMouseEvent")
   let active = true
   const listen: Input["processSingleMouseEvent"] = function (this: Input, event) {
-    if (active && event.type === "down" && event.button === 0) {
+    if (active && event.type === "down" && (event.button === 0 || event.button === 2)) {
       try {
         const y = event.y - (input.renderOffset ?? 0)
         if (Number.isInteger(event.x) && Number.isInteger(y) && event.x >= 0 && event.x < r.width &&
-            y >= 0 && y < r.height) press(event.x, y)
+            y >= 0 && y < r.height) press(event.x, y, event.button)
       } catch { dispose() }
     }
     return original.call(this, event)

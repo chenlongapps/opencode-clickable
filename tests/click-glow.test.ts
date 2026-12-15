@@ -11,6 +11,7 @@ function fixture() {
   const weights = new Map<number, number>()
   let verify = () => {}
   const tint = { r: 0.2, g: 0.4, b: 0.6 }
+  let color: number[] = []
   const buffer = {
     width: 40, height: 12,
     colorMatrix(matrix: Float32Array, mask: Float32Array, strength: number, target: number) {
@@ -22,7 +23,7 @@ function fixture() {
   function check(matrix: Float32Array, mask: Float32Array, strength: number, target: number) {
     assert.equal(target, 2)
     assert.equal(strength, 0.25)
-    assert.deepEqual([matrix[3], matrix[7], matrix[11]], [tint.r, tint.g, tint.b].map(Math.fround))
+    color = [matrix[3], matrix[7], matrix[11]]
     for (let i = 0; i < mask.length; i += 3) {
       const [x, y, value] = mask.subarray(i, i + 3)
       assert.ok(x >= 0 && x < 40 && y >= 0 && y < 12)
@@ -45,8 +46,8 @@ function fixture() {
   const original = renderer.processSingleMouseEvent
   const context = { app: { version: "2.5.1" }, renderer, theme: { text: { base: tint } }, options: {} }
   function setup() { return clickGlow(context as unknown as Plugin.Context, () => time) }
-  function down(x: number, y: number) {
-    const event = Object.freeze({ type: "down", x, y, button: 0, modifiers: { ctrl: true } })
+  function down(x: number, y: number, button = 0) {
+    const event = Object.freeze({ type: "down", x, y, button, modifiers: { ctrl: true } })
     assert.equal(renderer.processSingleMouseEvent(event), false)
     assert.equal(native.at(-1), event)
   }
@@ -58,19 +59,20 @@ function fixture() {
     verify()
     return (x: number, y: number) => weights.get(y * 40 + x) ?? 0
   }
-  return { renderer, context, setup, down, frame, native, calls, hooks, original, tint }
+  return { renderer, context, setup, down, frame, native, calls, hooks, original, tint, get color() { return color } }
 }
 
 test("global presses produce a round Gaussian and leave the final frame untouched", () => {
   const h = fixture()
   const dispose = h.setup()
   for (const type of ["move", "up", "drag", "scroll", "down"]) {
-    h.renderer.processSingleMouseEvent({ type, button: type === "down" ? 2 : 0, x: 5, y: 5 })
+    h.renderer.processSingleMouseEvent({ type, button: type === "down" ? 1 : 2, x: 5, y: 5 })
   }
   assert.equal(h.calls.renders, 0)
   h.down(5, 5)
   assert.equal(h.native.length, 6)
   const start = h.frame(0)
+  assert.deepEqual(h.color, [0.2, 0.4, 0.6].map(Math.fround))
   assert.equal(start(5, 5), 1)
   assert.equal(start(7, 5), start(5, 6))
   assert.equal(start(6, 5), Math.fround(Math.exp(-0.75)))
@@ -78,6 +80,7 @@ test("global presses produce a round Gaussian and leave the final frame untouche
   assert.equal(h.frame(5)(5, 5), 1)
   h.tint.r = 0
   assert.equal(h.frame(125)(5, 5), 0.84375)
+  assert.equal(h.color[0], 0)
   const middle = h.frame(250)
   assert.equal(middle(5, 5), 0.5)
   assert.ok(middle(9, 5) > 0)
@@ -86,6 +89,69 @@ test("global presses produce a round Gaussian and leave the final frame untouche
   assert.equal(h.hooks.size, 0)
   assert.deepEqual(h.calls, { live: 1, drops: 1, renders: 1, paints: 4 })
   dispose?.()
+})
+
+test("right presses expand a hollow radial Gaussian and release live mode at 500 ms", () => {
+  const h = fixture()
+  const dispose = h.setup()
+  h.down(5, 5, 2)
+  const start = h.frame(0)
+  assert.equal(start(5, 5), 0)
+  assert.equal(start(6, 5), Math.fround(Math.exp(-0.16)))
+  assert.equal(start(7, 5), start(5, 6))
+  assert.equal(start(8, 5), 0)
+  const mid = h.frame(250)
+  assert.equal(mid(5, 5), 0)
+  assert.ok(mid(8, 5) > mid(7, 5) && mid(8, 5) > mid(9, 5))
+  assert.ok(mid(8, 5) <= 0.5)
+  assert.ok(h.frame(480)(8, 5) < 0.01)
+  h.frame(500)
+  h.frame(1000)
+  assert.equal(h.hooks.size, 0)
+  assert.deepEqual(h.calls, { live: 1, drops: 1, renders: 1, paints: 3 })
+  dispose?.()
+})
+
+test("alternating clicks merge by maximum without erasing another glow's center", () => {
+  const h = fixture()
+  const dispose = h.setup()
+  h.down(0, 0, 2)
+  h.down(0, 0)
+  h.frame(100)
+  h.down(0, 0, 2)
+  h.down(0, 0, 2)
+  const mixed = h.frame(100)
+  assert.equal(mixed(0, 0), Math.fround(0.896))
+  assert.equal(mixed(1, 0), Math.fround(Math.exp(-0.16)))
+  const ring = h.frame(500)
+  assert.equal(ring(0, 0), 0)
+  assert.ok(ring(3, 0) > 0)
+  h.frame(600)
+  assert.equal(h.calls.live, 1)
+  assert.equal(h.calls.drops, 1)
+  dispose?.()
+})
+
+test("both shapes track live theme changes and preserve contrast on black, white and muted surfaces", () => {
+  for (const button of [0, 2]) {
+    const h = fixture()
+    const dispose = h.setup()
+    h.down(5, 5, button)
+    function theme(at: number, mode: string, bg: number, rgb: number[]) {
+      const [r, g, b] = rgb
+      Object.assign(h.context, { themeMode: mode, theme: {
+        text: { base: { r, g, b } }, background: { base: { r: bg, g: bg, b: bg, a: 1 } },
+      } })
+      h.frame(at)
+      return h.color
+    }
+    assert.deepEqual(theme(0, "dark", 0, [1, 1, 1]), [1, 1, 1])
+    assert.deepEqual(theme(50, "light", 1, [0, 0, 0]), [0, 0, 0])
+    assert.deepEqual(theme(100, "dark", 0, [0.3, 0.8, 0.7]), [0.3, 0.8, 0.7].map(Math.fround))
+    assert.ok(theme(150, "dark", 0.2, [0.21, 0.21, 0.21]).every(v => Math.abs(v - 0.6) < 1e-6))
+    assert.ok(theme(200, "light", 0.8, [0.79, 0.79, 0.79]).every(v => Math.abs(v - 0.4) < 1e-6))
+    dispose?.()
+  }
 })
 
 test("split-footer input uses surface coordinates and measured cell proportions", () => {

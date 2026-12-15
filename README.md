@@ -33,7 +33,7 @@ npm uninstall --prefix .opencode/local --offline --ignore-scripts --no-audit --n
 
 ## Soft Glow
 
-Every left press, including in blank space, the prompt and dialogs, briefly tints the background toward the theme’s text color. The glow expands from 2 to 5 columns and fades over 500 ms. Modified presses also show feedback. The command rules above still apply.
+Left presses create a soft spot and right presses create a ring with a transparent center, including in blank space, the prompt and dialogs. Both tint only the background, expand from 2 to 5 columns and fade over 500 ms. The glow follows the current theme’s text color, adjusting brightness for low contrast. Modified presses also show feedback. Label commands remain left-click only. Right-click feedback requires the terminal to forward the press to OpenTUI.
 
 Soft Glow is on by default. To disable it for one launch while keeping clickable labels, run `OPENCODE_CLICKABLE_GLOW=0 opencode`. For a persistent setting, export that variable in your shell profile. Hosts that pass plugin options can also set `clickGlow` to `false`.
 

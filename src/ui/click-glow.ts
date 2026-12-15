@@ -6,9 +6,13 @@ const duration = 500
 const maxClicks = 32
 const background = 2 // OpenTUI TargetChannel.BG, without a runtime import
 
+function brightness(color: { r: number; g: number; b: number }) {
+  return 0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b
+}
+
 export function clickGlow(c: Plugin.Context, now = () => performance.now()) {
   const r = c.renderer
-  const clicks: { x: number; y: number; start: number }[] = []
+  const clicks: { x: number; y: number; start: number; ring: boolean }[] = []
   const indices = new Map<number, number>()
   const matrix = new Float32Array(16)
   matrix[15] = 1
@@ -43,11 +47,23 @@ export function clickGlow(c: Plugin.Context, now = () => performance.now()) {
     const ratio = pixels && pixels.width > 0 && pixels.height > 0
       ? pixels.height * r.terminalWidth / (pixels.width * r.terminalHeight) : 2
     const aspect = Number.isFinite(ratio) && ratio > 0 ? ratio : 2
-    const tint = c.theme?.text?.base
+    const theme = c.theme
+    const tint = theme?.text?.base
+    const base = theme?.background?.base
     const fallback = c.themeMode === "light" ? 0 : 1
     matrix[3] = tint?.r ?? fallback
     matrix[7] = tint?.g ?? fallback
     matrix[11] = tint?.b ?? fallback
+    if (tint && base) {
+      // At 25% strength a 0.4 brightness gap gives a 0.1 peak change.
+      const bg = base.a === 0 ? 1 - fallback : brightness(base)
+      const fg = brightness(tint)
+      const gap = fallback ? fg - bg : bg - fg
+      if (gap < 0.4 && fg !== fallback) {
+        const mix = Math.min(1, (0.4 - gap) / Math.abs(fallback - fg))
+        for (let i = 3; i <= 11; i += 4) matrix[i] += (fallback - matrix[i]) * mix
+      }
+    }
     indices.clear()
     used = 0
     for (const click of clicks) {
@@ -63,7 +79,11 @@ export function clickGlow(c: Plugin.Context, now = () => performance.now()) {
         for (let x = Math.max(0, click.x - cols); x <= Math.min(width - 1, click.x + cols); x++) {
           const distance = (x - click.x) ** 2 + dy * dy
           if (distance > square) continue
-          const weight = fade * Math.exp(-3 * distance / square)
+          if (click.ring && distance === 0) continue
+          // Center the radial Gaussian inside the same outer cutoff as the spot.
+          const weight = fade * (click.ring
+            ? Math.exp(-16 * (Math.sqrt(distance) / radius - 0.6) ** 2)
+            : Math.exp(-3 * distance / square))
           // Sparse x/y/weight triples. Blend each background once even on double-click.
           const key = y * width + x
           const index = indices.get(key)
@@ -101,9 +121,9 @@ export function clickGlow(c: Plugin.Context, now = () => performance.now()) {
     } catch { dispose?.() }
   }
 
-  function press(x: number, y: number) {
+  function press(x: number, y: number, button: 0 | 2) {
     if (clicks.length === maxClicks) clicks.shift()
-    clicks.push({ x, y, start: now() })
+    clicks.push({ x, y, start: now(), ring: button === 2 })
     updated = -Infinity
     if (!registered) {
       r.addPostProcessFn(paint)
