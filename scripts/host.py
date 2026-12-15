@@ -129,6 +129,39 @@ def exercise(work, session):
         assert (len(colors) > 1) == enabled, (point, colors)
         tick()
 
+    def burst():
+        # Compare two coincident spots with a simultaneous single spot.
+        def row():
+            return {x: screen.buffer[3][x-1] for x in range(1, 35)}
+
+        def tap(x, button=0):
+            mouse((x, 4), button)
+            mouse((x, 4), button, True)
+
+        before = row()
+        tap(4)
+        tap(4)
+        tap(16)
+        tick(.15)
+        first = row()
+        assert first[4].bg != before[4].bg and first[16].bg != before[16].bg
+        assert first[6].bg != first[18].bg != before[18].bg
+
+        tap(4, 2)
+        tap(28)
+        tick(.1)
+        mixed = row()
+        assert all(mixed[x].bg != before[x].bg for x in (4, 16, 28))
+        assert mixed[6].bg != mixed[18].bg
+        tick(.29)
+        tail = row()
+        assert tail[4].bg == before[4].bg and tail[16].bg == before[16].bg
+        assert tail[7].bg != before[7].bg and tail[28].bg != before[28].bg
+        tick(.3)
+        for x, cell in row().items():
+            initial = before[x]
+            assert (cell.data, cell.fg, cell.bg) == (initial.data, initial.fg, initial.bg)
+
     log = work / "events"
     try:
         resize(120, 36)
@@ -141,6 +174,7 @@ def exercise(work, session):
         tick(1.2)
         glow((4, 4))
         glow((4, 4), button=2)
+        burst()
         key(b"glowtest")
         expect("glowtest")
         tick()

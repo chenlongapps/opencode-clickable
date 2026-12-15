@@ -88,7 +88,8 @@ export function clickGlow(c: Plugin.Context, now = () => performance.now()) {
           const key = y * width + x
           const index = indices.get(key)
           if (index !== undefined) {
-            mask[index] = Math.max(mask[index], weight)
+            // Screen blend within the mask, keeping the shared 25% tint limit.
+            mask[index] += (1 - mask[index]) * weight
             continue
           }
           if (used === mask.length) {

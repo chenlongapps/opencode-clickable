@@ -48,7 +48,7 @@ The [TUI API](https://opencode.ai/docs/build/plugins/cli/) provides lifecycle, r
 - Private `withResolvedChars` supplies byte lengths for wide and combining characters. Frame cost grows with terminal size.
 - Soft Glow observes OpenTUI 0.9.13’s private `processSingleMouseEvent` because some presses never reach the root. It accounts for `renderOffset` and passes each event through once. Missing input or post-processing capabilities disable the effect independently.
 
-`src/ui/click-glow.ts` applies a sparse Gaussian mask to background colors only. It uses terminal pixel dimensions when available and assumes cells twice as tall as wide otherwise. Up to 32 recent presses share a single live render request. The mask updates at up to 60 FPS. Blur, resize and unload cancel the animation.
+`src/ui/click-glow.ts` applies a sparse Gaussian mask to background colors only. It uses terminal pixel dimensions when available and assumes cells twice as tall as wide otherwise. The latest 32 presses share one live render request. Each fades independently, even at the same position. Overlapping weights use screen blending with a combined tint strength of at most 25%. The mask updates at up to 60 FPS. Blur, resize and unload cancel the animation.
 
 Both press and release must match the same painted label, location, editor, route and command within 1.5 seconds. Dialogs, stale frames, ambiguous layouts and clipped text may leave labels inactive. A truncated model must show a matching prefix and ellipsis.
 
