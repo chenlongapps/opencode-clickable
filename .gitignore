@@ -1,0 +1,11 @@
+.lab/
+.DS_Store
+__pycache__/
+node_modules/
+dist/
+*.tgz
+*.tsbuildinfo
+npm-debug.log*
+.npm-cache/
+.host/
+.local-install/
