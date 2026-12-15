@@ -1,0 +1,215 @@
+"""Exercise the installed tarball via terminal input. Requires pyte and OpenCode 2."""
+import fcntl
+import json
+import os
+from pathlib import Path
+import pty
+import select
+import shutil
+import signal
+import struct
+import subprocess
+import sys
+import tempfile
+import termios
+import time
+
+import pyte
+
+binary = shutil.which(os.environ.get("OPENCODE_BIN", "opencode"))
+archive = Path(sys.argv[1]).resolve()
+version = subprocess.check_output([binary, "--version"], text=True).strip()
+print(version, flush=True)
+model = "模型 Fixture Model With A Long Unicode Name"
+provider = {
+    "npm": "@ai-sdk/openai-compatible", "name": "Fixture Provider",
+    "options": {"baseURL": "http://127.0.0.1:9/v1", "apiKey": "fixture"},
+    "models": {"fixture": {
+        "name": model, "limit": {"context": 8000, "output": 512},
+        "variants": {v: {"reasoningEffort": v} for v in ("low", "high")},
+    }},
+}
+
+
+def exercise(work, session):
+    env = {"PATH": os.environ["PATH"], "TERM": "xterm-256color", "LANG": "C.UTF-8",
+           "OPENCODE_DISABLE_AUTOUPDATE": "true", "OPENCODE_DISABLE_MODELS_FETCH": "true"}
+    for name in ("HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME", "TMPDIR"):
+        (work / name).mkdir()
+        env[name] = str(work / name)
+    config = work / "opencode.json"
+    config.write_text(json.dumps({"model": "test-local/fixture", "enabled_providers": ["test-local"],
+                                  "provider": {"test-local": provider}}))
+    cli = work / "cli.json"
+    env.update(OPENCODE_CONFIG=str(config), OPENCODE_CLI_CONFIG=str(cli))
+    local = work / ".opencode/local"
+    subprocess.run(["npm", "install", "--prefix", str(local), "--offline", "--ignore-scripts", "--no-fund", "--no-audit", str(archive)],
+                   cwd=work, env=env, check=True)
+    shutil.copytree(Path(__file__).parent / "peer", local / "peer")
+    plugins = work / ".opencode/plugins"
+    plugins.mkdir(parents=True)
+    (plugins / "a-peer").symlink_to("../local/peer")
+    (plugins / "opencode-clickable").symlink_to("../local/node_modules/opencode-clickable")
+    cli.write_text('{"mouse":true,"animations":false}')
+    args = [binary, "--standalone", str(work)]
+    if session:
+        result = subprocess.check_output([binary, "api", "--standalone", "session.create", "--data",
+                                          '{"title":"Fixture session"}'], cwd=work, env=env, timeout=30)
+        other = subprocess.check_output([binary, "api", "--standalone", "session.create", "--data",
+                                         '{"title":"Second session"}'], cwd=work, env=env, timeout=30)
+        env["SECOND_SESSION"] = json.loads(other)["data"]["id"]
+        args.extend(["--session", json.loads(result)["data"]["id"]])
+    screen = pyte.Screen(120, 36)
+    stream = pyte.ByteStream(screen)
+    pid, fd = pty.fork()
+    if not pid:
+        os.chdir(work)
+        os.execve(binary, args, env)
+
+    def tick(delay=.45):
+        end = time.monotonic() + delay
+        while (left := end - time.monotonic()) > 0 and select.select([fd], [], [], left)[0]:
+            data = os.read(fd, 65536)
+            if not data:
+                raise RuntimeError("host exited")
+            stream.feed(data)
+
+    def resize(width, height):
+        screen.resize(lines=height, columns=width)
+        fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", height, width, 0, 0))
+        tick()
+
+    def frame():
+        return "\n".join(line.rstrip() for line in screen.display)
+
+    def expect(label, timeout=5):
+        end = time.monotonic() + timeout
+        while label not in frame():
+            assert time.monotonic() < end, label
+            tick(.1)
+
+    def pos(label):
+        for y in reversed(range(screen.lines)):
+            line = ""
+            for x in range(screen.columns):
+                line += screen.buffer[y][x].data
+                if line.endswith(label):
+                    return x + 2 - len(label), y + 1
+        raise AssertionError(label)
+
+    def key(data):
+        os.write(fd, data)
+
+    def mouse(point, button=0, up=False):
+        x, y = point
+        key(f"\x1b[<{button};{x};{y}{'m' if up else 'M'}".encode())
+
+    def click(point, button=0):
+        mouse(point, button)
+        mouse(point, button, True)
+        tick()
+
+    log = work / "events"
+    try:
+        resize(120, 36)
+        expect("Build ·", 25)
+        expect(model)
+        if session:
+            expect("Fixture session")
+        key(b"\x14")
+        expect("· low")
+        tick(1.2)
+        click(pos("low"))
+        expect("· high")
+        click(pos("Build"))
+        expect("Plan ·")
+        key(b"\x1b[Z")
+        expect("Build ·")
+        tick()
+        point = pos("模")
+        mouse(point)
+        mouse((point[0]+5, point[1]), 32)
+        tick(.2)
+        key(b"?")
+        tick(.2)
+        mouse(point, 32)
+        mouse(point, up=True)
+        tick()
+        assert "Search models" not in frame()
+        assert "selected" in log.read_text()
+        mouse(point)
+        mouse(pos("Build"), up=True)
+        tick()
+        assert "Build ·" in frame() and "Search models" not in frame()
+        click(point, 4)
+        assert "Search models" not in frame()
+        click(point, 2)
+        assert "Search models" not in frame()
+        tick()
+        click((point[0]+1, point[1]))
+        expect("Search models")
+        key(b"\x1b")
+        tick()
+        mouse(point)
+        resize(80, 28)
+        mouse(pos("模"), up=True)
+        tick()
+        assert "Search models" not in frame()
+        old = pos("Build")
+        key(b"\x18")
+        tick(.12)
+        key(b"m")
+        expect("Search models")
+        click(old)
+        if "Search models" in frame():
+            key(b"\x1b")
+        tick()
+        expect("Build ·")
+        click(pos("模"))
+        expect("Search models")
+        key(b"\x1b")
+        tick()
+        assert "down" in log.read_text()
+        resize(40, 24)
+        expect("模")
+        assert "…" in next(line for line in screen.display if "模" in line)
+        click(pos("模"))
+        expect("Search models")
+        key(b"\x1b")
+        tick()
+        resize(120, 36)
+        if session:
+            mouse(pos("Build"))
+            key(b"~")
+            expect("Second session")
+            tick()
+            mouse(pos("Build"), up=True)
+            tick()
+            expect("Build ·")
+        key(b"@")
+        tick()
+        click(pos("Build"))
+        expect("Plan ·")
+        key(b"!")
+        tick()
+        assert "restored" in log.read_text()
+        click(pos("Plan"))
+        assert "Plan ·" in frame()
+        print("session" if session else "home", "passed", flush=True)
+    except BaseException:
+        for file in work.rglob("*.log"):
+            print([s[:400] for s in file.read_text(errors="ignore").splitlines() if any(k in s.lower() for k in ["peer","clickable","error","warn"])][-10:])
+        print(frame(), log.read_text() if log.exists() else "no peer", flush=True)
+        raise
+    finally:
+        os.close(fd)
+        try:
+            os.killpg(pid, signal.SIGTERM)
+        except ProcessLookupError:
+            pass
+        os.waitpid(pid, 0)
+
+
+for session in (False, True):
+    with tempfile.TemporaryDirectory(prefix="click-") as directory:
+        exercise(Path(directory).resolve(), session)

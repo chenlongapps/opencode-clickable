@@ -1,65 +1,68 @@
 # opencode-clickable
 
-让 OpenCode 原生 TUI 输入框中的标签可以点击。直接切换模型、思考程度和 Agent，无需新增界面。
+在支持鼠标的终端里，直接点击 OpenCode 输入框下方的原生标签。插件保留原布局和快捷键。
 
 [English](README.md)
 
-| 左键单击可见文字 | 原生操作 | 默认快捷键 |
+| 左键点击 | 原生命令 | 默认快捷键 |
 | --- | --- | --- |
-| 模型名称 | 打开模型选择器 | Ctrl+X 后按 M |
-| 思考程度 | 循环切换 variant | Ctrl+T |
-| Agent 名称 | 循环切换 Agent | Shift+Tab |
+| 模型名 | `model.list` 打开模型选择器 | Ctrl+X 后按 M |
+| 思考深度 | `variant.cycle` 循环切换深度 | Ctrl+T |
+| Agent 名称 | `agent.cycle` 切换 Agent | Shift+Tab |
 
-请在支持鼠标的终端中使用无修饰键的左键单击。拖动仍可选取文字，所有原生快捷键均保留。默认 variant 没有可见文字时无法点击，可先按 Ctrl+T 显示模型支持的选项。
+点击可见文字时请松开修饰键。如果模型支持思考深度但当前标签不可见，可先按 Ctrl+T。拖动仍可选择文字。OpenTUI 可能把快速连击识别为选词。
 
-## 安装和卸载
+## 项目内安装
 
-已验证 **macOS arm64 上的 OpenCode 2.5.1**。其他版本可能不兼容，默认停用。请确保宿主已启用鼠标支持。
+最低支持 OpenCode **2.5.0**，目前限 2.5 系列稳定版。请启用鼠标。在本仓库运行以下命令，将项目路径换成实际目录。安装本地压缩包无需访问 npm 仓库。
 
-从项目目录构建并安装到本地独立目录。
+```sh
+archive="$PWD/$(npm pack --silent)"
+cd /path/to/project
+npm install --prefix .opencode/local --offline --ignore-scripts --no-audit --no-fund "$archive"
+mkdir -p .opencode/plugins
+ln -s ../local/node_modules/opencode-clickable .opencode/plugins/opencode-clickable
+```
+
+在目标项目中重启 OpenCode，只保留一处安装。卸载时在目标项目执行以下命令，然后重启 OpenCode。
+
+```sh
+unlink .opencode/plugins/opencode-clickable
+npm uninstall --prefix .opencode/local --offline --ignore-scripts --no-audit --no-fund opencode-clickable
+```
+
+## 兼容性与限制
+
+已在 macOS arm64、Linux arm64 容器实测 OpenCode 2.5.0 和 2.5.1。其他 2.5 稳定补丁版仍须通过能力和布局检查。其他版本系列和预发布版暂不启用。未测试低于最低支持版本的宿主。
+
+[公开 TUI API](https://opencode.ai/docs/build/plugins/cli/) 提供生命周期、路由、模型状态和命令分发。OpenTUI 公开了 `currentFocusedEditor`、`hitTest`、`currentRenderBuffer` 和 `onMouse` 写入口。适配模块还依赖以下可能变化的实现细节。
+
+- 读取私有字段 `_mouseListener`，串联并恢复原监听器。后加载的插件若覆盖监听器，则以后者为准。
+- 根据当前编辑器的相邻节点、可见标签和模型信息识别内部 `PromptMetadataRow`。
+- 用私有方法 `withResolvedChars` 读取单元格字节长度，处理宽字符和组合字符。窗口越大，读取帧的成本越高。
+
+按下和释放须在 1.5 秒内命中相同的已绘制标签，坐标、编辑器、路由和命令均须一致。弹窗、过期帧、布局歧义和裁切可能使点击无效。截断的模型名需保留匹配前缀和省略号。
+
+## 开发与发布
+
+npm 通过 `./tui` 直接加载 `src/tui.ts`。无 Build、无 dist、无生命周期编译。宿主依赖仅作类型导入。插件没有第三方运行时依赖、网络请求、遥测、轮询或日志文件。
+
+开发使用 Node 26.4+、npm、Python 3.11+ 和 OpenCode 2 可执行文件。在仓库内执行以下命令。
 
 ```sh
 npm ci --ignore-scripts
-npm pack --pack-destination .
-npm install --prefix .local-install --cache .npm-cache --offline --ignore-scripts --no-audit --no-fund ./opencode-clickable-0.1.0.tgz
-```
-
-将 `.local-install/node_modules/opencode-clickable` 的绝对路径加入 OpenCode **cli.json** 的 `plugins` 数组。保留已有配置。也可使用相对于该配置文件的路径，例如安装在配置文件旁时可写成以下形式。
-
-```json
-{ "plugins": ["./node_modules/opencode-clickable"] }
-```
-
-正式发布后可把目录替换为 `"opencode-clickable@0.1.0"`。只选一种方式，重启 OpenCode 即可，无需插件参数。参见[官方 CLI 插件文档](https://opencode.ai/docs/cli/plugins)。
-
-卸载时移除对应条目并重启。使用本地安装方式时，再执行以下命令。
-
-```sh
-npm uninstall --prefix .local-install --cache .npm-cache --offline --ignore-scripts --no-audit --no-fund opencode-clickable
-```
-
-## 实现与限制
-
-插件只导出 `./tui`，使用[官方 TUI 插件接口](https://opencode.ai/docs/build/plugins/cli/)管理生命周期，读取当前路由、模型和可达命令，再派发原生命令。宿主依赖仅用于类型检查。正式入口没有运行时依赖、后台请求、遥测、轮询或日志。
-
-**实验性依赖**包括焦点编辑器附近的渲染树、根节点鼠标监听器和 OpenTUI 私有帧读取方法。按下和松开时分别核对布局、命中编号和实际字符格。命中不唯一、命令不可达、弹窗遮挡、空白、供应商或标签过度裁剪时可能无动作。帧解析开销随终端面积增加。后加载的插件若替换监听器，点击可能失效，卸载时会保留后装监听器。
-
-## 开发
-
-插件入口为 `src/tui.ts`。`src/core/` 负责解析终端字符格，`src/ui/` 负责识别 OpenCode 布局和处理鼠标事件。`tests/` 使用模拟宿主进行测试。
-
-建议使用 Node.js 26.4+ 以满足 OpenTUI 开发依赖要求，另需 npm。
-
-```sh
-npm ci --ignore-scripts
-npm test
 npm run check
-npm run build
-npm run check:package
+npm test
+archive=$(npm pack --silent)
+npm run check:package -- "$archive"
+python3 -m venv .lab/venv
+. .lab/venv/bin/activate
+python3 -m pip install pyte==0.8.2
+OPENCODE_BIN=/absolute/path/to/opencode npm run test:host -- "$archive"
 ```
 
-`npm pack` 会先执行构建。`npm run check:package` 通过 `scripts/check-package.mjs` 核对发布包内容，并在临时目录中加载编译后的入口。新增运行时模块时，请同步更新 `package.json` 的 `files` 清单。
+私有访问集中在 `src/ui/host.ts`。手势由 `mouse.ts` 处理，命中验证在 `hit.ts`，帧解码在 `src/core/frame.ts`，入口负责命令分发。新增运行时文件时同步更新 `scripts/check-package.mjs` 的包内容清单。TypeScript 仅做类型检查。Node 通过解包后的包名自引用验证入口。伪终端测试隔离安装 tarball，检查首页和会话页的真实屏幕输出。
 
-## 许可证
+CI 只打包一次，各宿主校验同一份 SHA-256。为 `release.yml` 配置 [npm Trusted Publishing](https://docs.npmjs.com/trusted-publishers/) 后，在 main 分支手动运行 Release，输入与包一致的新稳定版本号。工作流重新执行 CI，仅发布通过验证的原包。
 
 [MIT](LICENSE)

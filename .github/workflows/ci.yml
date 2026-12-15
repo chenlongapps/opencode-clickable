@@ -1,0 +1,78 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+    outputs:
+      digest:
+        value: ${{ jobs.package.outputs.digest }}
+      version:
+        value: ${{ jobs.package.outputs.version }}
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      digest: ${{ steps.pack.outputs.digest }}
+      version: ${{ steps.pack.outputs.version }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 26
+      - run: npm ci --ignore-scripts
+      - run: npm run check
+      - run: npm test
+      - id: pack
+        run: |
+          npm pack --ignore-scripts
+          npm run check:package -- ./*.tgz
+          echo "digest=$(sha256sum ./*.tgz | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: package
+          path: '*.tgz'
+          if-no-files-found: error
+          retention-days: 7
+
+  host:
+    needs: package
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        version: ['2.5.0', '2.5.1']
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 26
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.13'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: package
+      - env:
+          VERSION: ${{ matrix.version }}
+          DIGEST: ${{ needs.package.outputs.digest }}
+        run: |
+          test "$(shasum -a 256 ./*.tgz | cut -d' ' -f1)" = "$DIGEST"
+          python3 -m pip install pyte==0.8.2
+          platform=$(node -p 'process.platform + "-" + process.arch')
+          npm install --prefix "$RUNNER_TEMP/host" --ignore-scripts "@opencode/cli-$platform@$VERSION"
+          export OPENCODE_BIN="$RUNNER_TEMP/host/node_modules/@opencode/cli-$platform/bin/opencode"
+          test "$("$OPENCODE_BIN" --version)" = "opencode v$VERSION"
+          npm run test:host -- ./*.tgz

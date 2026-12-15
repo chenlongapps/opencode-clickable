@@ -1,67 +1,68 @@
 # opencode-clickable
 
-Make OpenCode's native TUI clickable.
-
-Switch models, cycle reasoning variants, and change agents directly from the original prompt metadata — without adding any UI.
+Click OpenCode’s existing prompt labels in a mouse-enabled terminal. The plugin leaves the layout and keyboard bindings intact.
 
 [简体中文](README.zh-CN.md)
 
-| Left-click the visible text | Native action | Default keyboard shortcut |
+| Left click | Native command | Default shortcut |
 | --- | --- | --- |
-| Model | Open the model picker | Ctrl+X then M |
-| Reasoning variant | Cycle variants | Ctrl+T |
-| Agent | Cycle agents | Shift+Tab |
+| Model | `model.list` opens the picker | Ctrl+X then M |
+| Reasoning variant | `variant.cycle` cycles depth | Ctrl+T |
+| Agent | `agent.cycle` switches agent | Shift+Tab |
 
-Use an unmodified left click in a mouse-enabled terminal. Dragging still selects text. All native shortcuts remain available. When the default variant has no visible label, use Ctrl+T to show a supported variant first.
+Click visible text without modifiers. If the default variant is hidden, use Ctrl+T on a model with variants. Dragging still selects text. OpenTUI may treat rapid clicks as text selection.
 
-## Install
+## Install in a project
 
-Tested with **OpenCode 2.5.1 on macOS arm64**. Other versions stay inactive. OpenCode must have mouse support enabled.
-
-For a local build, run these commands from the source directory. The last command installs only into this checkout's test directory.
+Use OpenCode **2.5.0 or later in the 2.5 series** with mouse input enabled. Start in this checkout with npm available. Replace the project path below. This installs a local archive without contacting a registry.
 
 ```sh
-npm ci --ignore-scripts
-npm pack --pack-destination .
-npm install --prefix .local-install --cache .npm-cache --offline --ignore-scripts --no-audit --no-fund ./opencode-clickable-0.1.0.tgz
+archive="$PWD/$(npm pack --silent)"
+cd /path/to/project
+npm install --prefix .opencode/local --offline --ignore-scripts --no-audit --no-fund "$archive"
+mkdir -p .opencode/plugins
+ln -s ../local/node_modules/opencode-clickable .opencode/plugins/opencode-clickable
 ```
 
-Merge the **absolute path** to `.local-install/node_modules/opencode-clickable` into the `plugins` array of your OpenCode **cli.json**. Alternatively use a directory relative to that config file. For example, if installed alongside the config:
-
-```json
-{ "plugins": ["./node_modules/opencode-clickable"] }
-```
-
-After publication, use `"opencode-clickable@0.1.0"` in the array instead of the directory. Only use one entry. Restart OpenCode. No plugin settings are needed. See [CLI plugins](https://opencode.ai/docs/cli/plugins).
-
-To uninstall, remove that entry and restart. For the local build, also run:
+Restart OpenCode in that project. Keep only one installation. To uninstall, run these commands in the project and restart OpenCode.
 
 ```sh
-npm uninstall --prefix .local-install --cache .npm-cache --offline --ignore-scripts --no-audit --no-fund opencode-clickable
+unlink .opencode/plugins/opencode-clickable
+npm uninstall --prefix .opencode/local --offline --ignore-scripts --no-audit --no-fund opencode-clickable
 ```
 
-## Compatibility and limits
+## Compatibility
 
-The [TUI plugin API](https://opencode.ai/docs/build/plugins/cli/) provides setup, cleanup, model and route state, and reachable commands. The plugin exports only `./tui`. All host imports are type-only. It has no runtime dependencies, telemetry, network requests, polling or log files.
+Tested with OpenCode 2.5.0 and 2.5.1 on macOS arm64 and Linux arm64 (container). Other stable 2.5 patches must pass the same capability and layout checks. Other release lines and prereleases stay inactive. The minimum is a support boundary. Earlier releases were not tested.
 
-**Experimental integration.** The focused editor's neighboring render tree, root mouse listener and private OpenTUI frame reader can change. The plugin checks the layout, hit ID and painted cells on press and release. Ambiguous targets, unavailable commands, modal dialogs, whitespace, providers and clipped labels may yield no action. Resolving a frame costs more in larger terminals. A later plugin replacing the mouse listener can prevent clicks. Cleanup preserves that replacement.
+The [TUI API](https://opencode.ai/docs/build/plugins/cli/) provides lifecycle, routing, model state and command dispatch. OpenTUI exposes `currentFocusedEditor`, `hitTest`, `currentRenderBuffer` and the `onMouse` setter. The adapter relies on three implementation details that may change.
+
+- It reads private `_mouseListener` to chain and restore the previous handler. A later replacement takes priority.
+- It recognizes the private `PromptMetadataRow` by the focused editor’s siblings, visible labels and model data.
+- Private `withResolvedChars` supplies byte lengths for wide and combining characters. Frame cost grows with terminal size.
+
+Both press and release must match the same painted label, location, editor, route and command within 1.5 seconds. Dialogs, stale frames, ambiguous layouts and clipped text may leave labels inactive. A truncated model must show a matching prefix and ellipsis.
 
 ## Development
 
-The plugin entry point is `src/tui.ts`. Frame decoding lives in `src/core/`, and `src/ui/` handles OpenCode layout detection and mouse events. Tests in `tests/` use a simulated host.
+npm ships TypeScript directly through `./tui` → `src/tui.ts`. There is no build, dist directory or lifecycle compilation. Host imports are type-only. The plugin has zero third-party runtime dependencies, network calls, telemetry, polling or log files.
 
-Use Node.js 26.4+ for the OpenTUI development dependency, and npm.
+Use Node 26.4+, npm, Python 3.11+ and an OpenCode 2 binary. Run from the checkout.
 
 ```sh
 npm ci --ignore-scripts
-npm test
 npm run check
-npm run build
-npm run check:package
+npm test
+archive=$(npm pack --silent)
+npm run check:package -- "$archive"
+python3 -m venv .lab/venv
+. .lab/venv/bin/activate
+python3 -m pip install pyte==0.8.2
+OPENCODE_BIN=/absolute/path/to/opencode npm run test:host -- "$archive"
 ```
 
-`npm pack` builds the plugin first. `npm run check:package` runs `scripts/check-package.mjs` to verify the archive contents and load the compiled entry point in a temporary directory. When adding runtime modules, update the `files` list in `package.json`.
+Keep private access in `src/ui/host.ts`, gestures in `mouse.ts`, hit checks in `hit.ts`, decoding in `src/core/frame.ts` and dispatch in the entry point. Update the archive allowlist in `scripts/check-package.mjs` when adding runtime files. TypeScript only checks types. Node loads an extracted package by self-reference. The PTY suite installs the tarball in isolated homes and checks actual terminal output on home and session screens.
 
-## License
+CI packs once and checks the same SHA-256 on each host. Configure [npm Trusted Publishing](https://docs.npmjs.com/trusted-publishers/) for `release.yml`. Manually run Release on main with the exact new stable package version. It reruns CI and publishes only the verified archive.
 
 [MIT](LICENSE)

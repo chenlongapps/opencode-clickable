@@ -1,0 +1,56 @@
+name: Release
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Exact stable version in package.json on main
+        required: true
+        type: string
+
+permissions: {}
+concurrency:
+  group: npm-release
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 26
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: package
+      - env:
+          VERSION: ${{ inputs.version }}
+          TESTED: ${{ needs.verify.outputs.version }}
+          DIGEST: ${{ needs.verify.outputs.digest }}
+        run: |
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$VERSION" == "$TESTED" ]]
+          archive="opencode-clickable-$VERSION.tgz"
+          echo "$DIGEST  $archive" | sha256sum --check -
+          tar -xOf "$archive" package/package.json | jq -e --arg v "$VERSION" '.name == "opencode-clickable" and .version == $v'
+          node --input-type=module <<'JS'
+          const response = await fetch("https://registry.npmjs.org/opencode-clickable")
+          if (response.status !== 404) {
+            if (!response.ok) throw Error(response.statusText)
+            const pkg = await response.json()
+            const version = process.env.VERSION
+            if (pkg.versions[version] || version.localeCompare(pkg["dist-tags"].latest, "en", { numeric: true }) <= 0)
+              throw Error("Choose a new stable version above latest")
+          }
+          JS
+          npm publish "$archive" --ignore-scripts --access public --provenance
