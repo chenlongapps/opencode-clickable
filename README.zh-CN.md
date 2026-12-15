@@ -7,7 +7,7 @@
 | 左键点击 | 原生命令 | 默认快捷键 |
 | --- | --- | --- |
 | 模型名 | `model.list` 打开模型选择器 | Ctrl+X 后按 M |
-| 思考深度 | `variant.cycle` 循环切换深度 | Ctrl+T |
+| 思考深度 | `variant.list` 打开思考深度选择弹窗 | 未绑定 |
 | Agent 名称 | `agent.cycle` 切换 Agent | Shift+Tab |
 
 点击可见文字时请松开修饰键。如果模型支持思考深度但当前标签不可见，可先按 Ctrl+T。拖动仍可选择文字。OpenTUI 可能把快速连击识别为选词。

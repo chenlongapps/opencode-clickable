@@ -1,7 +1,7 @@
 import type { Plugin } from "@opencode/plugin/tui"
 import { isPainted, locate } from "./host.ts"
 
-export const commands = { agent: "agent.cycle", model: "model.list", variant: "variant.cycle" }
+export const commands = { agent: "agent.cycle", model: "model.list", variant: "variant.list" }
 export type Kind = keyof typeof commands
 const kinds = Object.keys(commands) as Kind[]
 

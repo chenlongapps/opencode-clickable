@@ -52,7 +52,7 @@ function host(version = "2.5.1") {
     } },
     keymap: {
       mode: { current: () => "base" },
-      commands: () => ["agent.cycle", "model.list", "variant.cycle"].map(id => ({ id })),
+      commands: () => ["agent.cycle", "model.list", "variant.cycle", "variant.list"].map(id => ({ id })),
       dispatch: (id: string) => dispatched.push(id),
     },
   } as unknown as Plugin.Context
@@ -71,7 +71,7 @@ test("clicks dispatch native commands only for matching press and release", () =
   send("down", 8)
   send("drag", 8)
   send("up", 8)
-  assert.deepEqual(dispatched, ["agent.cycle", "model.list", "variant.cycle"])
+  assert.deepEqual(dispatched, ["agent.cycle", "model.list", "variant.list"])
   dispose?.()
 })
 
@@ -156,7 +156,7 @@ test("a later handler survives cleanup and rapid releases cannot replay a click"
     h.send("up", 14)
     h.send("up", 14)
   }
-  assert.deepEqual(h.dispatched, ["variant.cycle", "variant.cycle"])
+  assert.deepEqual(h.dispatched, ["variant.list", "variant.list"])
   const later = () => {}
   h.root.onMouse = later
   dispose?.()

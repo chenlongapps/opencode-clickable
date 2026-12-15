@@ -7,7 +7,7 @@ Click OpenCode’s existing prompt labels in a mouse-enabled terminal. The plugi
 | Left click | Native command | Default shortcut |
 | --- | --- | --- |
 | Model | `model.list` opens the picker | Ctrl+X then M |
-| Reasoning variant | `variant.cycle` cycles depth | Ctrl+T |
+| Reasoning variant | `variant.list` opens the variant picker | Unbound |
 | Agent | `agent.cycle` switches agent | Shift+Tab |
 
 Click visible text without modifiers. If the default variant is hidden, use Ctrl+T on a model with variants. Dragging still selects text. OpenTUI may treat rapid clicks as text selection.
