@@ -26,8 +26,12 @@ export function painted(bytes: Uint8Array, width: number, height: number, length
       end = offset
     }
   }
-  if (offset > bytes.length) return false
+  if (offset > bytes.length || hit === end) return false
   const text = decoder.decode(bytes.subarray(begin, offset))
   const cell = decoder.decode(bytes.subarray(hit, end))
-  return text.trimEnd() === n.plainText?.trimEnd() && !!cell.trim() && cell !== "·"
+  if (text.trimEnd() !== n.plainText?.trimEnd() || cell === "·") return false
+  if (cell.trim()) return true
+  // Native cell offsets keep wide and combined glyphs intact on both sides.
+  return !!decoder.decode(bytes.subarray(begin, hit)).trim() &&
+    !!decoder.decode(bytes.subarray(end, offset)).trim()
 }
