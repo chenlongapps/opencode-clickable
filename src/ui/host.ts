@@ -32,12 +32,70 @@ export function isPainted(c: Context, n: Label, x: number, y: number) {
   ) === true
 }
 
+function supported(c: Context) {
+  return /^2\.5\.(0|[1-9]\d*)$/.test(c.app.version) && c.renderer.useMouse === true
+}
+
+const glowOwner = Symbol.for("opencode-clickable.glow")
+interface Input {
+  processSingleMouseEvent(event: Pick<Mouse, "type" | "button" | "x" | "y">): boolean
+  renderOffset?: number
+  [glowOwner]?: () => void
+}
+
+// Blank space has no target and child handlers may stop bubbling. Observe
+// the parsed event before OpenTUI adjusts split-footer coordinates in place.
+export function subscribeGlow(c: Context, press: (x: number, y: number) => void, cancel: () => void) {
+  const r = c.renderer
+  const input = r as unknown as Input
+  input[glowOwner]?.()
+  if (!supported(c) || c.options?.clickGlow === false || process.env.OPENCODE_CLICKABLE_GLOW === "0") return
+  if (![input.processSingleMouseEvent, r.on, r.off, r.addPostProcessFn, r.removePostProcessFn,
+    r.requestLive, r.dropLive, r.requestRender, r.nextRenderBuffer?.colorMatrix].every(fn => typeof fn === "function")) return
+
+  const original = input.processSingleMouseEvent
+  const own = Object.getOwnPropertyDescriptor(input, "processSingleMouseEvent")
+  let active = true
+  const listen: Input["processSingleMouseEvent"] = function (this: Input, event) {
+    if (active && event.type === "down" && event.button === 0) {
+      try {
+        const y = event.y - (input.renderOffset ?? 0)
+        if (Number.isInteger(event.x) && Number.isInteger(y) && event.x >= 0 && event.x < r.width &&
+            y >= 0 && y < r.height) press(event.x, y)
+      } catch { dispose() }
+    }
+    return original.call(this, event)
+  }
+  function dispose() {
+    if (!active) return
+    active = false
+    cancel()
+    try {
+      if (input[glowOwner] === dispose) delete input[glowOwner]
+      if (input.processSingleMouseEvent === listen) {
+        if (own) Object.defineProperty(input, "processSingleMouseEvent", own)
+        else Reflect.deleteProperty(input, "processSingleMouseEvent")
+      }
+      r.off("resize", cancel)
+      r.off("blur", cancel)
+    } catch { /* Renderer already destroyed. */ }
+  }
+  try {
+    input[glowOwner] = dispose
+    input.processSingleMouseEvent = listen
+    if (input.processSingleMouseEvent !== listen) return dispose()
+    r.on("resize", cancel)
+    r.on("blur", cancel)
+    return dispose
+  } catch { dispose() }
+}
+
 export function subscribe(c: Context, receive: Listener, cancel: () => void) {
   // Verified 2.5.0–1. Permit stable patches only with matching capabilities.
-  if (!/^2\.5\.(0|[1-9]\d*)$/.test(c.app.version)) return
+  if (!supported(c)) return
   const r = c.renderer
   const root = r.root as unknown as Root
-  if (r.useMouse !== true || !("currentFocusedEditor" in r) || !("onMouse" in root) ||
+  if (!("currentFocusedEditor" in r) || !("onMouse" in root) ||
       (root._mouseListener !== null && typeof root._mouseListener !== "function")) return
   if (![c.ui.router.current, c.ui.model.current, c.keymap.mode.current, c.keymap.commands,
     c.keymap.dispatch, c.data.location.model.list, c.data.location.agent.list,

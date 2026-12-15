@@ -109,6 +109,23 @@ def exercise(work, session):
         mouse(point, button, True)
         tick()
 
+    def glow(point, enabled=True):
+        x, y = point
+        def cell():
+            return screen.buffer[y-1][x-1]
+        before = cell()
+        mouse(point)
+        colors = set()
+        end = time.monotonic() + .75
+        while time.monotonic() < end:
+            tick(.01)
+            colors.add(cell().bg)
+            assert cell().data == before.data and cell().fg == before.fg
+        mouse(point, up=True)
+        assert cell().bg == before.bg, (point, before, cell())
+        assert (len(colors) > 1) == enabled, (point, colors)
+        tick()
+
     log = work / "events"
     try:
         resize(120, 36)
@@ -119,6 +136,14 @@ def exercise(work, session):
         key(b"\x14")
         expect("· low")
         tick(1.2)
+        glow((4, 4))
+        key(b"glowtest")
+        expect("glowtest")
+        tick()
+        glow(pos("glowtest"))
+        key(b"\x05\x15")
+        tick()
+        assert "glowtest" not in frame()
         click(pos("low"))
         expect("· high")
         click(pos("Build"))
@@ -160,6 +185,8 @@ def exercise(work, session):
         tick(.12)
         key(b"m")
         expect("Search models")
+        tick()
+        glow(pos("Search models"))
         click(old)
         if "Search models" in frame():
             key(b"\x1b")
@@ -193,6 +220,7 @@ def exercise(work, session):
         key(b"!")
         tick()
         assert "restored" in log.read_text()
+        glow((4, 4), False)
         click(pos("Plan"))
         assert "Plan ·" in frame()
         print("session" if session else "home", "passed", flush=True)

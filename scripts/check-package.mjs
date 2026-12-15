@@ -9,7 +9,8 @@ try {
   const archive = process.argv[2] ? resolve(process.argv[2]) :
     join(dir, execFileSync("npm", ["pack", "--silent", "--pack-destination", dir], { encoding: "utf8" }).trim())
   const expected = ["LICENSE", "README.md", "README.zh-CN.md", "package.json",
-    "src/tui.ts", "src/core/frame.ts", "src/ui/host.ts", "src/ui/hit.ts", "src/ui/mouse.ts"]
+    "src/tui.ts", "src/core/frame.ts", "src/ui/host.ts", "src/ui/hit.ts", "src/ui/mouse.ts",
+    "src/ui/click-glow.ts"]
   const paths = execFileSync("tar", ["-tzf", archive], { encoding: "utf8" }).trim().split("\n")
   assert.deepEqual(paths.sort(), expected.map(path => "package/" + path).sort())
   execFileSync("tar", ["-xzf", archive, "-C", dir])

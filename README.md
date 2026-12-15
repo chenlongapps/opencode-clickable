@@ -31,15 +31,24 @@ unlink .opencode/plugins/opencode-clickable
 npm uninstall --prefix .opencode/local --offline --ignore-scripts --no-audit --no-fund opencode-clickable
 ```
 
+## Soft Glow
+
+Every left press, including in blank space, the prompt and dialogs, briefly tints the background toward the theme’s text color. The glow expands from 2 to 5 columns and fades over 500 ms. Modified presses also show feedback. The command rules above still apply.
+
+Soft Glow is on by default. To disable it for one launch while keeping clickable labels, run `OPENCODE_CLICKABLE_GLOW=0 opencode`. For a persistent setting, export that variable in your shell profile. Hosts that pass plugin options can also set `clickGlow` to `false`.
+
 ## Compatibility
 
 Tested with OpenCode 2.5.0 and 2.5.1 on macOS arm64 and Linux arm64 (container). Other stable 2.5 patches must pass the same capability and layout checks. Other release lines and prereleases stay inactive. The minimum is a support boundary. Earlier releases were not tested.
 
-The [TUI API](https://opencode.ai/docs/build/plugins/cli/) provides lifecycle, routing, model state and command dispatch. OpenTUI exposes `currentFocusedEditor`, `hitTest`, `currentRenderBuffer` and the `onMouse` setter. The adapter relies on three implementation details that may change.
+The [TUI API](https://opencode.ai/docs/build/plugins/cli/) provides lifecycle, routing, model state and command dispatch. OpenTUI exposes `currentFocusedEditor`, `hitTest`, `currentRenderBuffer` and the `onMouse` setter. The adapter relies on implementation details that may change.
 
 - It reads private `_mouseListener` to chain and restore the previous handler. A later replacement takes priority.
 - It recognizes the private `PromptMetadataRow` by the focused editor’s siblings, visible labels and model data.
 - Private `withResolvedChars` supplies byte lengths for wide and combining characters. Frame cost grows with terminal size.
+- Soft Glow observes OpenTUI 0.9.13’s private `processSingleMouseEvent` because some presses never reach the root. It accounts for `renderOffset` and passes each event through once. Missing input or post-processing capabilities disable the effect independently.
+
+`src/ui/click-glow.ts` applies a sparse Gaussian mask to background colors only. It uses terminal pixel dimensions when available and assumes cells twice as tall as wide otherwise. Up to 32 recent presses share a single live render request. The mask updates at up to 60 FPS. Blur, resize and unload cancel the animation.
 
 Both press and release must match the same painted label, location, editor, route and command within 1.5 seconds. Dialogs, stale frames, ambiguous layouts and clipped text may leave labels inactive. A truncated model must show a matching prefix and ellipsis.
 

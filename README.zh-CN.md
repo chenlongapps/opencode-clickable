@@ -31,6 +31,12 @@ unlink .opencode/plugins/opencode-clickable
 npm uninstall --prefix .opencode/local --offline --ignore-scripts --no-audit --no-fund opencode-clickable
 ```
 
+## 点击柔光（Soft Glow）
+
+在空白处、输入框、文本和弹窗等任意位置按下鼠标左键，背景都会短暂向主题文字色混合。光晕半径从 2 列扩展到 5 列，在 500 毫秒内淡出。按住修饰键点击也有反馈，标签命令仍遵循上面的触发条件。
+
+柔光默认开启。使用 `OPENCODE_CLICKABLE_GLOW=0 opencode` 可在本次启动时关闭柔光，保留标签点击功能。要长期关闭，可在 shell 配置文件中加入 `export OPENCODE_CLICKABLE_GLOW=0`。支持传入插件选项的宿主也可将 `clickGlow` 设为 `false`。
+
 ## 兼容性与限制
 
 已在 macOS arm64、Linux arm64 容器实测 OpenCode 2.5.0 和 2.5.1。其他 2.5 稳定补丁版仍须通过能力和布局检查。其他版本系列和预发布版暂不启用。未测试低于最低支持版本的宿主。
@@ -40,6 +46,9 @@ npm uninstall --prefix .opencode/local --offline --ignore-scripts --no-audit --n
 - 读取私有字段 `_mouseListener`，串联并恢复原监听器。后加载的插件若覆盖监听器，则以后者为准。
 - 根据当前编辑器的相邻节点、可见标签和模型信息识别内部 `PromptMetadataRow`。
 - 用私有方法 `withResolvedChars` 读取单元格字节长度，处理宽字符和组合字符。窗口越大，读取帧的成本越高。
+- 部分按下事件不会冒泡到根节点。柔光通过 OpenTUI 0.9.13 的私有方法 `processSingleMouseEvent` 观察输入，按 `renderOffset` 修正坐标，原事件只交给宿主处理一次。缺少相关输入或后处理接口时，仅停用柔光。
+
+`src/ui/click-glow.ts` 用稀疏高斯遮罩仅混合背景色。优先按终端像素尺寸修正形状，无法获取时假定字符高度为宽度的两倍。最近最多 32 次按下共享一次连续渲染请求，遮罩更新上限为每秒 60 帧。失焦、窗口缩放或插件卸载时取消动画。
 
 按下和释放须在 1.5 秒内命中相同的已绘制标签，坐标、编辑器、路由和命令均须一致。弹窗、过期帧、布局歧义和裁切可能使点击无效。截断的模型名需保留匹配前缀和省略号。
 
