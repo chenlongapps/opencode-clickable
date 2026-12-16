@@ -508,7 +508,13 @@ def exercise(work, session, glow_disabled=False):
             expect("15% used")
             if usage:
                 expect("Token Usage")
-            click(pos("Context"))
+            # The optional Token Usage section has its own Context label.
+            # Click the native heading, aligned two rows above its percentage.
+            context_x, used_y = pos("15% used")
+            heading = (context_x, used_y - 2)
+            assert "".join(screen.buffer[heading[1]-1][x].data
+                           for x in range(context_x-1, context_x+6)) == "Context"
+            click(heading)
             expect(initial_usage)
             click(pos("1,234 tokens"))
             assert initial_usage not in frame()

@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | macOS arm64 | 2.5.0, 2.5.1 | Previously tested by the project |
 | Linux arm64 container | 2.5.0, 2.5.1 | Previously tested by the project |
-| Linux x86_64 PTY | 2.5.0, 2.5.1 | Mouse manager refactor: packaged home and session checks passed on both versions. |
+| Linux x86_64 PTY | 2.5.0, 2.5.1 | Mouse manager refactor: packaged home, session and glow-disabled session checks passed on both versions. |
 | macOS arm64 | 2.5.1 | Local documentation review on 2026-12-16. Package checks and the home and session PTY suite passed. |
 
 During the review, `opencode plugin add opencode-clickable@latest` installed npm version `0.1.0` in a temporary profile and wrote the package specifier to the global `cli.json`. Separate PTY checks exercised a clean source checkout via file URL and the installed package with `options.clickGlow` set to `false`. Both opened the model picker and context menu. The default checkout showed glow and the configured package suppressed it.
@@ -21,7 +21,7 @@ Follow [Development](../README.md#development). Use the same archive for each ho
 
 - TypeScript checks without emitting files. [Unit tests](../tests) cover frame decoding, gestures, menu behavior, glow and lifecycle handling.
 - [Package validation](../scripts/check-package.mjs) checks the exact archive allowlist, compares file contents, checks dependency and script declarations, then uses Node package self-reference to import `opencode-clickable/tui` outside `node_modules`.
-- [Host tests](../scripts/host.py) install the tarball offline in isolated homes and use a [peer plugin](../scripts/peer/tui.ts) to observe event chaining and restoration. Python and pyte send terminal input and inspect rendered cells on the dark home screen and in a light session.
+- [Host tests](../scripts/host.py) install the tarball offline in isolated homes and use a [peer plugin](../scripts/peer/tui.ts) to observe event chaining and restoration. Python and pyte send terminal input and inspect rendered cells on the dark home screen and in a light session. A second session repeat runs with `OPENCODE_CLICKABLE_GLOW=0`.
 - Coverage includes pickers, recent models, variants, custom agents, tab menus, missed releases, drag selection, wide and truncated labels, route changes, resizing, overlapping glows and cleanup. A visible copy action cannot establish that a system clipboard received data.
 - CI uses Node 26, Python 3.13 and pyte 0.8.2. It packs once, records SHA-256 and retains the artifact for seven days. Each host job checks the digest and binary version before running the suite.
 
