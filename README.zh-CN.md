@@ -15,7 +15,7 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/chenlongapps/opencode-clickable/main/assets/demo-dark.svg">
   <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/chenlongapps/opencode-clickable/main/assets/demo-light.svg">
-  <img alt="在 OpenCode 输入框下方点击标签、使用右键菜单并查看柔光反馈" src="https://raw.githubusercontent.com/chenlongapps/opencode-clickable/main/assets/demo-light.svg" width="100%">
+  <img alt="在 OpenCode 中查看上下文用量与分类明细，切换模型、思考深度和 Agent，使用右键菜单并查看点击柔光" src="https://raw.githubusercontent.com/chenlongapps/opencode-clickable/main/assets/demo-light.svg" width="100%">
 </picture>
 
 ### 安装

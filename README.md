@@ -15,7 +15,7 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/chenlongapps/opencode-clickable/main/assets/demo-dark.svg">
   <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/chenlongapps/opencode-clickable/main/assets/demo-light.svg">
-  <img alt="Left clicks, right-click menus and Soft Glow on OpenCode prompt labels" src="https://raw.githubusercontent.com/chenlongapps/opencode-clickable/main/assets/demo-light.svg" width="100%">
+  <img alt="OpenCode demo showing context usage and breakdown, model, reasoning level and agent switching, right-click menus and Soft Glow" src="https://raw.githubusercontent.com/chenlongapps/opencode-clickable/main/assets/demo-light.svg" width="100%">
 </picture>
 
 ### Installation
