@@ -1,8 +1,32 @@
 {
   "name": "opencode-clickable",
   "version": "0.1.1",
-  "description": "Make OpenCode's native TUI clickable.",
+  "description": "Enhance OpenCode's native TUI with mouse interactions, context details, context menus, and click effects.",
+  "keywords": [
+    "opencode",
+    "opencode-plugin",
+    "opencode-tui",
+    "opentui",
+    "tui",
+    "cli",
+    "terminal",
+    "mouse",
+    "mouse-interaction",
+    "context-menu",
+    "context-window",
+    "token-usage",
+    "developer-tools"
+  ],
+  "homepage": "https://github.com/chenlongapps/opencode-clickable#readme",
+  "bugs": {
+    "url": "https://github.com/chenlongapps/opencode-clickable/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/chenlongapps/opencode-clickable.git"
+  },
   "license": "MIT",
+  "author": "chenlongapps",
   "type": "module",
   "exports": {
     "./tui": "./src/tui.ts"
@@ -25,9 +49,5 @@
     "@opentui/solid": "0.9.13",
     "@types/node": "24.12.2",
     "typescript": "5.9.3"
-  },
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/chenlongapps/opencode-clickable.git"
   }
 }
