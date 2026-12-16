@@ -57,8 +57,11 @@ export function observe(c: Plugin.Context, click: (kind: Kind) => void) {
     } catch { /* Ignore stale host objects and unavailable commands. */ }
   }
   try {
-    const stop = subscribe(c, receive, reset, () => { cancel(); menu.dispose(); details.dispose() })
+    const stop = subscribe(c, receive, reset, () => {
+      cancel()
+      try { menu.dispose() } finally { details.dispose() }
+    })
     if (stop) return stop
   } catch { /* Unsupported host. */ }
-  menu.dispose()
+  try { menu.dispose() } finally { details.dispose() }
 }

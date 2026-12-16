@@ -1,6 +1,6 @@
 import type { Plugin } from "@opencode/plugin/tui"
 import type { OptimizedBuffer } from "@opentui/core"
-import { subscribeGlow } from "./host.ts"
+import { clearGlow, subscribePress } from "./mouse-events.ts"
 
 const duration = 500
 const maxClicks = 32
@@ -136,7 +136,15 @@ export function clickGlow(c: Plugin.Context, now = () => performance.now()) {
   }
 
   try {
-    dispose = subscribeGlow(c, press, cancel) || undefined
+    if (!r || c.options?.clickGlow === false || process.env.OPENCODE_CLICKABLE_GLOW === "0" ||
+        ![r.addPostProcessFn, r.removePostProcessFn, r.requestLive, r.dropLive, r.requestRender,
+          r.nextRenderBuffer?.colorMatrix].every(fn => typeof fn === "function")) {
+      clearGlow(c)
+      return
+    }
+    dispose = subscribePress(c, (x, y, button) => {
+      if (button === 0 || button === 2) press(x, y, button)
+    }, cancel, "glow")
     return dispose
   } catch { /* Optional renderer capabilities are unavailable. */ }
 }

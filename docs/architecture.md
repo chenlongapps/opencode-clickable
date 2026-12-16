@@ -6,7 +6,7 @@
 
 The package exports `./tui` directly from [src/tui.ts](../src/tui.ts). TypeScript checks types only. There is no build, dist directory or lifecycle compilation. The plugin collects no telemetry and creates no polling loop or log files. Context Details can read one optional RPC on the connected OpenCode server. Menus load OpenTUI and Solid from the host at runtime.
 
-The [TUI API](https://opencode.ai/docs/build/plugins/cli/) supplies lifecycle, routes, model state and command dispatch. Keep private integration in [host.ts](../src/ui/host.ts) and [menu-host.ts](../src/ui/menu-host.ts). Setup starts label observation and Soft Glow independently. Both require a stable 2.5.x version string and `renderer.useMouse === true`.
+The [TUI API](https://opencode.ai/docs/build/plugins/cli/) supplies lifecycle, routes, model state and command dispatch. Keep private integration in [host.ts](../src/ui/host.ts), [mouse-events.ts](../src/ui/mouse-events.ts) and [menu-host.ts](../src/ui/menu-host.ts). Setup starts label observation and Soft Glow independently. Both require a stable 2.5.x version string and `renderer.useMouse === true`.
 
 ### From mouse event to command
 
@@ -38,7 +38,7 @@ The [OpenCode 2.5.1 tab menu](https://github.com/anomalyco/opencode/blob/v2.5.1/
 
 ### Soft Glow
 
-Some presses never bubble to the root. The adapter wraps OpenTUI 0.9.13's private `processSingleMouseEvent`, accounts for `renderOffset` and forwards each event exactly once. Missing input or post-processing hooks disable the effect independently. Either `options.clickGlow === false` or `OPENCODE_CLICKABLE_GLOW=0` skips the hook.
+Some presses never bubble to the root. The parsed-press manager wraps OpenTUI 0.9.13's private `processSingleMouseEvent` once per renderer, regardless of whether Context Details, Soft Glow or both currently subscribe. It observes before the host mutates coordinates, subtracts `renderOffset` without changing the event, invokes dismissal before glow, and passes the original receiver, arguments, return and exceptions through unchanged. The root's hit-tested path stays separate: it handles native targets, drag/selection, cancellation and modifier guards, while the parsed path observes a physical press even on a blank cell. Modified presses still produce glow, as before; observation does not consume them. Missing input or post-processing hooks disable only the dependent feature. `options.clickGlow === false` or `OPENCODE_CLICKABLE_GLOW=0` removes only the glow subscription.
 
 [click-glow.ts](../src/ui/click-glow.ts) applies a sparse Gaussian mask to backgrounds only. Left presses produce spots and right presses produce transparent-centered rings. The tint follows theme text with brightness adjustment for low contrast. Terminal pixel dimensions determine aspect ratio, falling back to cells twice as tall as wide.
 
@@ -46,4 +46,6 @@ Up to 32 recent presses share one live render request. Each radius expands from 
 
 ### Cleanup and fallback
 
-Blur and resize cancel pending gestures and animation and dismiss the menu. Unloading also releases subscriptions and render resources. Ownership markers retire earlier instances on repeated setup. Restoration checks that the plugin still owns the installed handler so a later replacement wins. Private API changes can suppress individual actions or disable an entire interaction path.
+Blur and resize cancel pending gestures and close menus. Blur dismisses Details, while its view keeps its resize/reflow behavior; both reset glow. The two mouse paths release their resources on unload or renderer destruction. The parsed manager is weakly keyed by renderer and shared across reloads. Subscriptions use independent feature identities, so a stale disposer cannot cancel a replacement. Each dispatch snapshots its members: additions wait until the next event and removals take effect immediately. A failing observer is removed without interrupting the other observer or the host.
+
+The manager restores the exact original property descriptor (or removes its own override for an inherited method) only when it still owns the method. If a newer third-party wrapper chained ours, the dormant wrapper only forwards when unsubscribed and is reused on reload without moving the third-party wrapper. A replacement that does not chain necessarily cuts off parsed observation; the plugin does not overwrite it or try to infer its internals. Private API changes can suppress individual actions or disable an entire interaction path.

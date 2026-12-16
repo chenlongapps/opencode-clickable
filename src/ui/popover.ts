@@ -1,6 +1,7 @@
 import type { Plugin } from "@opencode/plugin/tui"
 import type { ScrollBoxRenderable } from "@opentui/core"
-import { cellOf, contextTarget, isPainted, subscribePress, type Mouse } from "./host.ts"
+import { cellOf, contextTarget, isPainted, type Mouse } from "./host.ts"
+import { subscribePress } from "./mouse-events.ts"
 
 type Anchor = NonNullable<ReturnType<typeof contextTarget>>
 type Point = Pick<Anchor, "x" | "y" | "width" | "sidebar">
@@ -52,23 +53,27 @@ export function popover(c: Plugin.Context) {
   }
   function paste() { close(true) }
   function close(animate = false) {
-    if (active) {
-      c.renderer.keyInput.off("keypress", type)
-      c.renderer.keyInput.off("paste", paste)
-    }
-    if (view && animate) {
-      dismissed = { left: view.screenX, right: view.screenX + view.width, top: view.screenY,
-        bottom: view.screenY + view.height, until: performance.now() + 130 }
-    }
+    const anchor = active
+    const box = view
+    const unsubscribe = stop
+    const finishExit = exit
+    const destroy = release
     active = undefined
     view = undefined
-    stop?.()
     stop = undefined
-    exit?.()
     exit = undefined
-    const destroy = release
     release = undefined
-    destroy?.(animate)
+    if (anchor) {
+      try { c.renderer.keyInput.off("keypress", type) } catch { /* Renderer gone. */ }
+      try { c.renderer.keyInput.off("paste", paste) } catch { /* Renderer gone. */ }
+    }
+    if (box && animate) {
+      dismissed = { left: box.screenX, right: box.screenX + box.width, top: box.screenY,
+        bottom: box.screenY + box.height, until: performance.now() + 130 }
+    }
+    try { unsubscribe?.() } finally {
+      try { finishExit?.() } finally { destroy?.(animate) }
+    }
   }
   function press(x: number, y: number, button: number) {
     if (view && x >= view.screenX && x < view.screenX + view.width &&
@@ -86,10 +91,12 @@ export function popover(c: Plugin.Context) {
     const keys = c.renderer.keyInput
     if (!keys?.prependListener || !keys.off || !c.theme?.surface || !c.data.session?.message?.list) return
     active = anchor
-    keys.prependListener("keypress", type)
-    keys.prependListener("paste", paste)
-    stop = subscribePress(c, press, () => { if (active) close() }) || undefined
-    if (!stop) return close()
+    try {
+      keys.prependListener("keypress", type)
+      keys.prependListener("paste", paste)
+      stop = subscribePress(c, press, () => { if (active === anchor) close() })
+      if (!stop) return close()
+    } catch { return close() }
     void import("./context-view.ts").then(({ mount }) => {
       if (active !== anchor) return
       const locate = () => {

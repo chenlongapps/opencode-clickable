@@ -33,12 +33,14 @@ provider = {
 }
 
 
-def exercise(work, session):
+def exercise(work, session, glow_disabled=False):
     env = {"PATH": os.environ["PATH"], "TERM": "xterm-256color", "COLORTERM": "truecolor", "LANG": "C.UTF-8",
            "OPENCODE_DISABLE_AUTOUPDATE": "true", "OPENCODE_DISABLE_MODELS_FETCH": "true"}
     for name in ("HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME", "TMPDIR"):
         (work / name).mkdir()
         env[name] = str(work / name)
+    if glow_disabled:
+        env["OPENCODE_CLICKABLE_GLOW"] = "0"
     config = work / "opencode.json"
     config.write_text(json.dumps({"model": "test-local/fixture", "enabled_providers": ["test-local"],
                                   "agent": {"reviewer": {"mode": "primary", "description": "Custom reviewer"}},
@@ -124,7 +126,9 @@ def exercise(work, session):
         mouse(point, button, True)
         tick()
 
-    def glow(point, enabled=True, button=0):
+    def glow(point, enabled=None, button=0):
+        if enabled is None:
+            enabled = not glow_disabled
         x, y = point
         def cell():
             return screen.buffer[y-1][x-1 + (2 if button == 2 else 0)]
@@ -305,7 +309,8 @@ def exercise(work, session):
         expect("· low")
         glow((4, 4))
         glow((4, 4), button=2)
-        burst()
+        if not glow_disabled:
+            burst()
         key(b"glowtest")
         expect("glowtest")
         tick()
@@ -575,7 +580,7 @@ def exercise(work, session):
         glow((4, 4), False)
         click(pos("Plan"))
         assert "Plan ·" in frame()
-        print("session" if session else "home", "passed", flush=True)
+        print("session" if session else "home", "passed", "(glow disabled)" if glow_disabled else "", flush=True)
     except BaseException:
         for file in work.rglob("*.log"):
             print([s[:400] for s in file.read_text(errors="ignore").splitlines() if any(k in s.lower() for k in ["peer","clickable","error","warn"])][-10:])
@@ -614,3 +619,6 @@ provider["options"]["baseURL"] = f"http://127.0.0.1:{server.server_port}/v1"
 for session in (False, True):
     with tempfile.TemporaryDirectory(prefix="click-") as directory:
         exercise(Path(directory).resolve(), session)
+
+with tempfile.TemporaryDirectory(prefix="click-") as directory:
+    exercise(Path(directory).resolve(), session=True, glow_disabled=True)

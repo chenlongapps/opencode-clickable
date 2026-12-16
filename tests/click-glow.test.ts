@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { EventEmitter } from "node:events"
 import test from "node:test"
 import type { Plugin } from "@opencode/plugin/tui"
-import { subscribePress } from "../src/ui/host.ts"
+import { subscribePress } from "../src/ui/mouse-events.ts"
 import { clickGlow } from "../src/ui/click-glow.ts"
 
 function fixture() {
