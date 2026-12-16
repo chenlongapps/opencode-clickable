@@ -410,7 +410,10 @@ def exercise(work, session):
             key(b"\r")
             expect("1.2K (15%)", 15)
             tick()
-            click(pos("1.2K"))
+            start = pos("1.2K")
+            click(start)
+            expect(initial_usage)
+            click(start)
             assert initial_usage not in frame()
             point = pos("15%)")
             def area():
@@ -500,6 +503,10 @@ def exercise(work, session):
             expect("15% used")
             if usage:
                 expect("Token Usage")
+            click(pos("Context"))
+            expect(initial_usage)
+            click(pos("1,234 tokens"))
+            assert initial_usage not in frame()
             click(pos("15% used"))
             expect(initial_usage)
             side = pos("15% used")

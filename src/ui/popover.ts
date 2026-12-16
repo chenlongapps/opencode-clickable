@@ -1,6 +1,6 @@
 import type { Plugin } from "@opencode/plugin/tui"
 import type { ScrollBoxRenderable } from "@opentui/core"
-import { contextTarget, subscribePress, type Mouse } from "./host.ts"
+import { cellOf, contextTarget, isPainted, subscribePress, type Mouse } from "./host.ts"
 
 type Anchor = NonNullable<ReturnType<typeof contextTarget>>
 type Point = Pick<Anchor, "x" | "y" | "width" | "sidebar">
@@ -73,10 +73,14 @@ export function popover(c: Plugin.Context) {
   function press(x: number, y: number, button: number) {
     if (view && x >= view.screenX && x < view.screenX + view.width &&
         y >= view.screenY && y < view.screenY + view.height) return
-    if (active && button === 0 && y === active.y && x >= active.x && x < active.x + active.width) return
+    // Any painted cell in the active block keeps the view open for the root
+    // listener to toggle it, even when the second press lands on another part.
+    const cell = active && button === 0 ? cellOf(active, x, y) : undefined
+    if (cell && isPainted(c, cell.n, x, y)) return
     close(true)
   }
   function toggle(target: Mouse["target"], anchor: Anchor) {
+    // The shared percentage node identifies the block regardless of the cell.
     if (active?.n === anchor.n) return close(true)
     close()
     const keys = c.renderer.keyInput

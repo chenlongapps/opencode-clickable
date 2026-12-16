@@ -121,8 +121,10 @@ function tree() {
   scroll.add(list)
   const section = node()
   list.add(section)
+  const heading = node("Context", 0)
+  const tokens = node("1,234 tokens", 1)
   const label = node("15% used", 2)
-  section.add(node("Context"), node("1,234 tokens", 1), label)
+  section.add(heading, tokens, label)
   const editor = node()
   const prompt = node()
   const body = node()
@@ -138,10 +140,11 @@ function tree() {
   group.add(status)
   const renderer = {
     root, width: 32, height: 4, currentFocusedEditor: editor as typeof editor | undefined,
-    hitTest: (_: number, y: number) => y === 2 ? label.num : status.num,
+    hitTest: (_: number, y: number) => y === 0 ? heading.num : y === 1 ? tokens.num : y === 2 ? label.num : status.num,
     currentRenderBuffer: {
       withResolvedChars(_: unknown, read: (bytes: Uint8Array, size: object, lengths: Uint8Array) => boolean) {
-        const text = " ".repeat(64) + "15% used".padEnd(32) + status.plainText.padEnd(32)
+        const text = ["Context".padEnd(32), "1,234 tokens".padEnd(32), "15% used".padEnd(32),
+          status.plainText.padEnd(32)].join("")
         return read(Buffer.from(text), renderer, Uint8Array.from([...text], ch => Buffer.byteLength(ch)))
       },
     },
@@ -152,14 +155,14 @@ function tree() {
       dialog: { show() {} } },
   } as unknown as Plugin.Context
   const hit = (n: typeof label, x: number) => identify(c, x, n.screenY, n as unknown as Plugin.Context["renderer"]["root"])
-  return { renderer, section, list, label, status, hit, scroll, pane }
+  return { renderer, section, list, heading, tokens, label, status, hit, scroll, pane }
 }
 
 test("sidebar requires the visible native section and matching frame, independently of editor focus", () => {
   const { renderer, section, list, label, hit, scroll } = tree()
   renderer.currentFocusedEditor = undefined
   assert.equal(hit(label, 2)?.kind, "context")
-  assert.equal(hit(label, 4), undefined)
+  assert.equal(hit(label, 8), undefined)
   scroll.visible = false
   assert.equal(hit(label, 2), undefined)
   scroll.visible = true
@@ -174,10 +177,48 @@ test("sidebar requires the visible native section and matching frame, independen
   assert.equal(hit(label, 2), undefined)
 })
 
-test("only the footer percentage is actionable, excluding cost, tokens and lookalike message text", () => {
+test("sidebar heading, token line and used label share one block without moving the anchor", () => {
+  const { heading, tokens, label, hit } = tree()
+  const rows = [[heading, "Context"], [tokens, "1,234 tokens"], [label, "15% used"]] as const
+  let key: string | undefined
+  for (const [node, content] of rows) {
+    for (let x = 0; x < content.length; x++) {
+      const anchor = hit(node, x)
+      assert.equal(anchor?.kind, "context")
+      assert.equal(anchor?.context.sidebar, true)
+      assert.equal(anchor?.context.x, 0)
+      assert.equal(anchor?.context.y, 2)
+      assert.equal(anchor?.context.width, 3)
+      assert.equal(anchor?.context.n, label)
+      key ??= anchor?.key
+      assert.equal(anchor?.key, key)
+    }
+    // Blank cells beside the text are not part of the block.
+    assert.equal(hit(node, content.length), undefined)
+  }
+  assert.equal(hit(heading, -1), undefined)
+  assert.equal(hit(heading, 32), undefined)
+})
+
+test("footer usage amount and percentage are actionable, excluding separators and cost", () => {
   const { hit, status, renderer, pane } = tree()
-  for (let x = 0; x < status.plainText.length; x++)
-    assert.equal(hit(status, x)?.kind, x >= 9 && x <= 11 ? "context" : undefined)
+  const value = status.plainText
+  const start = value.indexOf("1.2K")
+  const end = value.indexOf(")") + 1
+  let key: string | undefined
+  for (let x = 0; x < value.length; x++) {
+    const anchor = hit(status, x)
+    assert.equal(anchor?.kind, x >= start && x < end ? "context" : undefined)
+    if (anchor) {
+      assert.equal(anchor.context.sidebar, false)
+      assert.equal(anchor.context.x, value.indexOf("15%"))
+      assert.equal(anchor.context.y, 3)
+      assert.equal(anchor.context.width, 3)
+      key ??= anchor.key
+      assert.equal(anchor.key, key)
+    }
+  }
+  assert.equal(hit(status, -1), undefined)
   status.parent!.parent!.parent = pane
   renderer.currentFocusedEditor = undefined
   assert.equal(hit(status, 10), undefined)

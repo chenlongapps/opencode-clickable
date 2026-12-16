@@ -1,5 +1,5 @@
 import type { Plugin } from "@opencode/plugin/tui"
-import { contextTarget, isPainted, locate, type Mouse } from "./host.ts"
+import { cellOf, contextTarget, isPainted, locate, type Mouse } from "./host.ts"
 
 export const commands = { agent: "agent.cycle", model: "model.list", variant: "variant.list" }
 export type Kind = keyof typeof commands
@@ -12,11 +12,15 @@ export function identify(c: Plugin.Context, x: number, y: number, target?: Mouse
   if (target) {
     const context = contextTarget(c, target, x, y)
     if (context) {
-      const { n, route, group, row, sidebar } = context
-      const painted = isPainted(c, n, x, y)
+      const cell = cellOf(context, x, y)
+      if (!cell) return
+      const painted = isPainted(c, cell.n, x, y)
       if (!painted) return
-      return { kind: "context" as const, target, context, anchor: group, painted, key: JSON.stringify([
-        sidebar, route, c.ui.model.current(), group.num, row.num, width, height, n.num, n.plainText, n.screenX, n.width, x, y,
+      // Every cell in one block shares this key so a press and release can land
+      // on different parts of the same target without replaying layout checks.
+      return { kind: "context" as const, target, context, anchor: context.group, painted, key: JSON.stringify([
+        context.sidebar, context.route, c.ui.model.current(), context.group.num, context.row.num,
+        width, height, context.cells.map(({ n, x, y, width }) => [n.num, n.plainText, x, y, width]),
       ]) }
     }
   }

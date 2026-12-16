@@ -225,52 +225,118 @@ export function locate(c: Context, x: number, y: number) {
   return { route, selection, editor, row, targets, id }
 }
 
-// The native status text may include a separator and cost. Only the percentage
-// cells are actionable. Text is used exclusively for hit verification.
-export function contextTarget(c: Context, target: Mouse["target"], x?: number, y = target?.screenY) {
-  const n = target as unknown as Node
-  if (!n || n.height !== 1 || n.screenY !== y || !Number.isSafeInteger(n.num)) return
-  const text = n.plainText
-  if (!text ||
-      !Number.isSafeInteger(n.width) || !Number.isSafeInteger(n.screenX) || n.width < text.length ||
-      y === undefined) return
-  const sidebar = /^(\d+%) used$/.exec(text)
-  const footer = /^(?: · )?\d+(?:\.\d[KM])? \((\d+%)\)(?: · \$[\d,]+\.\d\d)?$/.exec(text)
-  const percent = sidebar?.[1] ?? footer?.[1]
-  if (!percent) return
-  const start = n.screenX + text.indexOf(percent)
-  if (start < 0 || start + percent.length > c.renderer.width || y < 0 || y >= c.renderer.height) return
-  // During reflow, node coordinates can be newer than the renderer's hit grid.
-  if (x !== undefined && (x < start || x >= start + percent.length || c.renderer.hitTest(x, y) !== n.num)) return
-  const route = c.ui.router.current()
-  if (route.type !== "session" || c.keymap.mode.current() !== "base") return
+// Native renderable bounds define the clickable cells. The popover anchor stays
+// on the percentage so wider targets do not move the popover.
+interface Cell {
+  n: Node
+  x: number
+  y: number
+  width: number
+}
+
+interface ContextAnchor {
+  n: Node
+  group: Node
+  row: Node
+  sidebar: boolean
+  x: number
+  y: number
+  width: number
+  cells: Cell[]
+}
+
+const text = (n: Node | undefined) => n?.plainText ?? ""
+
+function validRow(n: Node | undefined): n is Node {
+  return !!n && n.height === 1 && Number.isSafeInteger(n.num) &&
+    Number.isSafeInteger(n.screenX) && Number.isSafeInteger(n.screenY) &&
+    Number.isSafeInteger(n.width) && n.width > 0 && n.width >= text(n).length
+}
+
+// The sidebar block is the three aligned rows above the footer path. Any of
+// them can start the interaction; the percentage row stays the anchor.
+function sidebar(n: Node): ContextAnchor | undefined {
   const group = n.parent
   const row = group?.parent
   const container = row?.parent
-  if (!container || !Number.isSafeInteger(group.num) || !Number.isSafeInteger(row.num)) return
+  if (!group || !row || !container) return
+  if (!Number.isSafeInteger(group.num) || !Number.isSafeInteger(row.num)) return
   const parts = children(group)
-  const siblings = children(row)
-  if (sidebar) {
-    const panel = container.parent
-    const frame = panel?.parent?.parent
-    if (!frame || y < container.screenY || y >= container.screenY + container.height ||
-        parts[0]?.plainText !== "Context" || !/^[\p{Nd}\p{Zs}.,’٬]+ tokens$/u.test(parts[1]?.plainText ?? "") ||
-        parts[2] !== n || parts[1].screenY !== y - 1 || parts[0].screenY !== y - 2 ||
-        parts[0].screenX !== n.screenX || parts[1].screenX !== n.screenX || siblings[0] !== group ||
-        typeof container.scrollBy !== "function" || children(panel)[1] !== container ||
-        !children(frame).some(child => child.id === "session-pane")) return
-  } else {
-    const editor = c.renderer.currentFocusedEditor as unknown as Node
-    if (!editor || editor.parent?.parent?.parent !== container || children(container).at(-1) !== row ||
-        row.screenY !== y || row.height !== 1 || y < editor.screenY + editor.height ||
-        siblings[1] !== group || parts.at(-1) !== n) return
+  const found = parts.flatMap((part, index) => /^\d+% used$/.test(text(part)) ? [index] : [])
+  if (found.length !== 1 || found[0] < 2) return
+  const used = parts[found[0]]
+  const tokens = parts[found[0] - 1]
+  const heading = parts[found[0] - 2]
+  if (![heading, tokens, used].includes(n)) return
+  if (text(heading) !== "Context" || !/^[\p{Nd}\p{Zs}.,’٬]+ tokens$/u.test(text(tokens))) return
+  const percent = /^(\d+%) used$/.exec(text(used))![1]
+  if (![heading, tokens, used].every(validRow)) return
+  if (heading.screenX !== used.screenX || tokens.screenX !== used.screenX) return
+  if (tokens.screenY !== used.screenY - 1 || heading.screenY !== used.screenY - 2) return
+  if (new Set([heading.num, tokens.num, used.num]).size !== 3) return
+  const panel = container.parent
+  const frame = panel?.parent?.parent
+  if (!panel || !frame || used.screenY < container.screenY ||
+      used.screenY >= container.screenY + container.height ||
+      children(panel)[1] !== container || children(row)[0] !== group ||
+      typeof container.scrollBy !== "function" ||
+      !children(frame).some(child => child.id === "session-pane")) return
+  return {
+    n: used, group, row, sidebar: true,
+    x: used.screenX + text(used).indexOf(percent), y: used.screenY, width: percent.length,
+    cells: [heading, tokens, used].map(part => ({
+      n: part, x: part.screenX, y: part.screenY, width: part.width,
+    })),
   }
-  let ancestor = n
+}
+
+// The native status text may include a separator and cost. The usage amount and
+// percentage, including interior spaces, are actionable; separators are not.
+function footer(c: Context, n: Node): ContextAnchor | undefined {
+  const value = text(n)
+  const match = /^(?: · )?(\d+(?:\.\d[KM])? \((\d+%)\))(?: · \$[\d,]+\.\d\d)?$/.exec(value)
+  if (!match) return
+  const usage = match[1]
+  const percent = match[2]
+  const offset = value.startsWith(" · ") ? 3 : 0
+  if (value.slice(offset, offset + usage.length) !== usage) return
+  const group = n.parent
+  const row = group?.parent
+  const container = row?.parent
+  if (!group || !row || !container || children(group).at(-1) !== n) return
+  if (!Number.isSafeInteger(group.num) || !Number.isSafeInteger(row.num)) return
+  const editor = c.renderer.currentFocusedEditor as unknown as Node
+  if (!editor || editor.parent?.parent?.parent !== container || children(container).at(-1) !== row ||
+      row.screenY !== n.screenY || row.height !== 1 || n.screenY < editor.screenY + editor.height ||
+      children(row)[1] !== group) return
+  return {
+    n, group, row, sidebar: false,
+    x: n.screenX + offset + usage.indexOf(percent), y: n.screenY, width: percent.length,
+    cells: [{ n, x: n.screenX + offset, y: n.screenY, width: usage.length }],
+  }
+}
+
+export function cellOf(a: { cells: Cell[] }, x: number, y: number) {
+  return a.cells.find(cell => cell.y === y && x >= cell.x && x < cell.x + cell.width)
+}
+
+export function contextTarget(c: Context, target: Mouse["target"], x?: number, y = target?.screenY) {
+  const n = target as unknown as Node
+  if (!n || n.height !== 1 || n.screenY !== y || !Number.isSafeInteger(n.num)) return
+  if (!validRow(n) || y === undefined || y < 0 || y >= c.renderer.height) return
+  const found = sidebar(n) ?? footer(c, n)
+  if (!found) return
+  if (found.cells.some(cell => cell.x < 0 || cell.y < 0 || cell.y >= c.renderer.height ||
+      cell.x + cell.width > c.renderer.width)) return
+  // During reflow, node coordinates can be newer than the renderer's hit grid.
+  if (x !== undefined && (x < 0 || x >= c.renderer.width || !cellOf(found, x, y) ||
+      c.renderer.hitTest(x, y) !== n.num)) return
+  const route = c.ui.router.current()
+  if (route.type !== "session" || c.keymap.mode.current() !== "base") return
+  let ancestor: Node | undefined = found.group
   for (let depth = 0; depth < 32; depth++) {
     if (!ancestor?.visible || ancestor.isDestroyed) return
-    if (ancestor === (c.renderer.root as unknown as Node)) {
-      return { n, route, group, row, sidebar: !!sidebar, x: start, y, width: percent.length }
-    }
+    if (ancestor === (c.renderer.root as unknown as Node)) return { ...found, route }
     ancestor = ancestor.parent
   }
 }

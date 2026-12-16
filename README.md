@@ -34,7 +34,7 @@ Restart OpenCode. The command adds the plugin to your global `cli.json`.
 
 ### Features
 
-- **Context Details** opens from the usage percentage below the prompt or in the session sidebar.
+- **Context Details** opens from the usage amount below the prompt or the Context block in the session sidebar.
 - **Clickable Labels** open native pickers or cycle agents with a left click.
 - **Native-style Context Menus** put relevant actions under each label.
 - **Soft Glow** shows a soft spot for left presses and a hollow ring for right presses anywhere in the terminal UI.
@@ -50,7 +50,7 @@ Press and release on the same visible character cell without holding modifier ke
 
 | Label | Left click | Right click |
 | --- | --- | --- |
-| Context percentage | Open Context Details | Native behavior |
+| Context usage | Open Context Details | Native behavior |
 | Model | Open the model picker | Switch models, copy the raw model ID or choose an available recent model |
 | Reasoning level | Open the variant picker | Choose Default or a level the model offers |
 | Agent | Cycle agents | Choose a visible primary agent, including custom agents |
@@ -59,7 +59,7 @@ Hover and left-click to select. Scroll long menus with the wheel. Click outside,
 
 ### Context Details
 
-Click the digits or `%` in the native usage indicator. The popover opens above the footer or beside the sidebar. Click the same percentage again, press Esc, type or click outside to close it. Outside clicks still reach their targets. Scroll inside the popover to see more on small screens.
+Click the token amount, digits or `%` in the native footer status, or any line of the Context block in the sidebar. Separators and cost stay inactive. The popover opens above the footer or beside the sidebar. Click the same block again, press Esc, type or click outside to close it. Outside clicks still reach their targets. Scroll inside the popover to see more on small screens.
 
 **Context Details** shows the percentage used, token count and context limit with a usage bar. It follows the latest eligible assistant report, including reasoning and cache reads and writes. Switching models leaves the previous report in place until the new model reports usage. If OpenCode hides the percentage, the plugin adds no substitute.
 
