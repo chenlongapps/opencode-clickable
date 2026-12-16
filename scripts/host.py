@@ -13,6 +13,8 @@ import sys
 import tempfile
 import termios
 import time
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pyte
 
@@ -32,7 +34,7 @@ provider = {
 
 
 def exercise(work, session):
-    env = {"PATH": os.environ["PATH"], "TERM": "xterm-256color", "LANG": "C.UTF-8",
+    env = {"PATH": os.environ["PATH"], "TERM": "xterm-256color", "COLORTERM": "truecolor", "LANG": "C.UTF-8",
            "OPENCODE_DISABLE_AUTOUPDATE": "true", "OPENCODE_DISABLE_MODELS_FETCH": "true"}
     for name in ("HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME", "TMPDIR"):
         (work / name).mkdir()
@@ -41,7 +43,8 @@ def exercise(work, session):
     config.write_text(json.dumps({"model": "test-local/fixture", "enabled_providers": ["test-local"],
                                   "agent": {"reviewer": {"mode": "primary", "description": "Custom reviewer"}},
                                   "provider": {"test-local": provider}}))
-    cli = work / "cli.json"
+    cli = work / "XDG_CONFIG_HOME/opencode/cli.json"
+    cli.parent.mkdir()
     env.update(OPENCODE_CONFIG=str(config), OPENCODE_CLI_CONFIG=str(cli))
     local = work / ".opencode/local"
     subprocess.run(["npm", "install", "--prefix", str(local), "--offline", "--ignore-scripts", "--no-fund", "--no-audit", str(archive)],
@@ -51,8 +54,17 @@ def exercise(work, session):
     plugins.mkdir(parents=True)
     (plugins / "a-peer").symlink_to("../local/peer")
     (plugins / "opencode-clickable").symlink_to("../local/node_modules/opencode-clickable")
+    usage = os.environ.get("TOKEN_USAGE_DIR")
+    if usage and session:
+        (plugins / "token-usage").symlink_to(Path(usage).resolve())
+    theme = {"mode": "light" if session else "dark"}
+    if session and os.environ.get("CLICKABLE_TEST_THEME"):
+        themes = cli.parent / "themes"
+        themes.mkdir()
+        shutil.copyfile(os.environ["CLICKABLE_TEST_THEME"], themes / "fixture.json")
+        theme = {"mode": "dark", "name": "fixture"}
     cli.write_text(json.dumps({"mouse": True, "animations": False, "tabs": {"mode": "on"},
-                               "theme": {"mode": "light" if session else "dark"}}))
+                               "theme": theme}))
     args = [binary, "--standalone", str(work)]
     if session:
         result = subprocess.check_output([binary, "api", "--standalone", "session.create", "--data",
@@ -131,6 +143,45 @@ def exercise(work, session):
         assert cell().bg == before.bg, (point, before, cell())
         assert (len(colors) > 1) == enabled, (point, colors)
         tick()
+
+    # Two spaces distinguish the popover from the sidebar, even as estimates load.
+    initial_usage = "1,234 / 8,000  "
+    updated_usage = "2,234 / 8,000  "
+
+    def summary():
+        x, y = pos(initial_usage)
+        x -= 1
+        y -= 1
+        width = 30 if usage else 24
+        def text(row):
+            return "".join(screen.buffer[row][x+j].data for j in range(width))
+        assert "Context Details" not in frame()
+        assert text(y-1) == " " * width
+        assert text(y) == initial_usage.ljust(width-5) + "15.4%"
+        share = screen.buffer[y][x+width-1]
+        assert not share.bold and share.fg != share.bg
+        fills = [screen.buffer[y+1][x+j].bg for j in range(width)]
+        used = round(width * 1234 / 8000)
+        assert fills[0] != fills[-1] and fills == [fills[0]] * used + [fills[-1]] * (width-used)
+        assert text(y+2) == " " * width
+        if usage:
+            assert text(y+3) == "Breakdown".ljust(width-9) + "Estimated"
+            assert not screen.buffer[y+3][x].bold
+
+    def chart():
+        x, y = pos("Breakdown")
+        x -= 1
+        colors = []
+        for i, label in enumerate(("Messages", "System Tools", "System Prompt", "Skills", "MCP Tools", "Other")):
+            row = screen.buffer[y + 1 + i]
+            text = "".join(row[x+j].data for j in range(30))
+            assert text.startswith("■ " + label + " ") and text.endswith("%"), text
+            assert text[23:25] == "  " and text[22].isdigit(), text
+            assert row[x+22].fg == row[x+2].fg != row[x+29].fg
+            colors.append(row[x].fg)
+        bar = [screen.buffer[y][x+j] for j in range(30)]
+        assert all(cell.data == " " and cell.bg in colors for cell in bar)
+        return colors, bar
 
     def burst():
         # Compare two coincident spots with a simultaneous single spot.
@@ -353,6 +404,155 @@ def exercise(work, session):
             tick()
             assert "✓ build" not in frame()
             expect("Fixture session")
+            assert "% used" not in frame() and "%)" not in frame()
+            key(b"hello")
+            tick(.2)
+            key(b"\r")
+            expect("1.2K (15%)", 15)
+            tick()
+            click(pos("1.2K"))
+            assert initial_usage not in frame()
+            point = pos("15%)")
+            def area():
+                x, y = point
+                # Include the padding and the extra row traversed during the fade.
+                return [(cell.data, cell.bg) for row in range(y-17, y-1)
+                        for cell in (screen.buffer[row][j] for j in range(x-42, x+2))]
+            tick(.15)  # Let the preceding 500 ms click glow finish.
+            before = area()
+            click(point)
+            expect(initial_usage)
+            assert "Remaining" not in frame()
+            if usage:
+                expect("Estimated")
+                expect("System Prompt")
+                tick(.35)
+                initial = chart()
+                x, y = pos("MCP Tools")
+                glow((x-2, y))
+                assert chart() == initial
+            else:
+                assert "Breakdown" not in frame()
+            summary()
+            assert pos(initial_usage)[1] < point[1]
+            click(pos(initial_usage))
+            expect(initial_usage)
+            click(point)
+            assert initial_usage not in frame()
+            tick(.15)
+            assert area() == before
+            click(point)
+            expect(initial_usage)
+            click((2, 4))
+            assert initial_usage not in frame()
+            for _ in range(3):
+                mouse(point)
+                mouse(point, up=True)
+                tick(.06)
+            tick()
+            assert frame().count(initial_usage) == 1
+            if usage:
+                assert chart() == initial
+            # Send the first text immediately after one native editor click.
+            editor = (7, pos("Build ·")[1] - 2)
+            mouse(editor)
+            mouse(editor, up=True)
+            key(b"abc123")
+            expect("abc123")
+            assert initial_usage not in frame()
+            key(b"\x15")
+            tick()
+            click(point)
+            expect(initial_usage)
+            key(b"first-key")
+            expect("first-key")
+            tick()
+            assert initial_usage not in frame()
+            key(b"\x15")
+            tick()
+            click(point)
+            click(pos("模"), 0)
+            expect("Search models")
+            assert initial_usage not in frame()
+            key(b"\x1b")
+            tick()
+            click(point)
+            click(pos("Build ·"), 2)
+            expect("✓ build")
+            assert initial_usage not in frame()
+            key(b"\x1b")
+            tick()
+            click(point)
+            expect(initial_usage)
+            resize(38, 11)
+            tick()
+            last = "Other" if usage else "15.4%"
+            wheel = pos(initial_usage)
+            for _ in range(20):
+                mouse(wheel, 65)
+            expect(last)
+            for _ in range(30):
+                mouse(pos(last), 64)
+            expect(initial_usage)
+            key(b"\x1b")
+            tick()
+            resize(170, 38)
+            expect("15% used")
+            if usage:
+                expect("Token Usage")
+            click(pos("15% used"))
+            expect(initial_usage)
+            side = pos("15% used")
+            summary_pos = pos(initial_usage)
+            assert summary_pos[1] == side[1] + 1 and summary_pos[0] < side[0]
+            footer = pos("15%)")
+            for entry in (footer, side, footer):
+                mouse(entry)
+                mouse(entry, up=True)
+                tick(.055)
+            tick()
+            assert pos(initial_usage)[1] < footer[1] and frame().count(initial_usage) == 1
+            click(side)
+            assert pos(initial_usage) == summary_pos
+            resize(120, 36)
+            assert initial_usage not in frame()
+            resize(170, 38)
+            click(pos("15% used"))
+            expect(initial_usage)
+            key(b"~")
+            expect("Second session")
+            tick()
+            assert initial_usage not in frame()
+            key(b"~")
+            expect("Fixture session")
+            tick()
+            resize(120, 36)
+            assert "15% used" not in frame()
+            resize(170, 38)
+            expect("15% used")
+            key(b"clickable_stream_fixture_742")
+            tick(.2)
+            key(b"\r")
+            expect("Streaming")
+            click(pos("15% used"))
+            expect(initial_usage)
+            expect(updated_usage)
+            expect("27.9%")
+            if usage:
+                expect("Estimated")
+            key(b"\x1b")
+            tick()
+            assert updated_usage not in frame()
+            resize(120, 36)
+            key(b"@")
+            tick()
+            click(pos("28%)"))
+            expect(updated_usage)
+            key(b"!")
+            tick()
+            assert updated_usage not in frame()
+            key(b"@")
+            tick()
         click(pos("Build"), 2)
         expect("✓ build")
         key(b"@")
@@ -382,6 +582,27 @@ def exercise(work, session):
             pass
         os.waitpid(pid, 0)
 
+
+class Fixture(BaseHTTPRequestHandler):
+    def do_POST(self):
+        second = b"clickable_stream_fixture_742" in self.rfile.read(int(self.headers["Content-Length"]))
+        tokens = 2200 if second else 1200
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.end_headers()
+        content = "Streaming" if second else "Done."
+        for delta, finish in [({"role": "assistant", "content": content}, None), ({}, "stop")]:
+            if second and finish:
+                time.sleep(2)
+            data = {"id":"chatcmpl-test","object":"chat.completion.chunk","model":"fixture",
+                    "choices":[{"index":0,"delta":delta,"finish_reason":finish}],
+                    "usage":{"prompt_tokens":tokens,"completion_tokens":34,"total_tokens":tokens + 34}}
+            self.wfile.write(("data: "+json.dumps(data)+"\n\n").encode())
+        self.wfile.write(b"data: [DONE]\n\n")
+
+server = ThreadingHTTPServer(("127.0.0.1", 0), Fixture)
+threading.Thread(target=server.serve_forever, daemon=True).start()
+provider["options"]["baseURL"] = f"http://127.0.0.1:{server.server_port}/v1"
 
 for session in (False, True):
     with tempfile.TemporaryDirectory(prefix="click-") as directory:

@@ -24,6 +24,12 @@ Follow [Development](../README.md#development). Use the same archive for each ho
 - Coverage includes pickers, recent models, variants, custom agents, tab menus, missed releases, drag selection, wide and truncated labels, route changes, resizing, overlapping glows and cleanup. A visible copy action cannot establish that a system clipboard received data.
 - CI uses Node 26, Python 3.13 and pyte 0.8.2. It packs once, records SHA-256 and retains the artifact for seven days. Each host job checks the digest and binary version before running the suite.
 
+### Context Details
+
+The 2.5.1 macOS arm64 PTY check uses OpenTUI 0.9.13, isolated configuration and a loopback OpenAI-compatible streaming fixture. A report of 1,234 tokens against 8,000 renders as 15% in OpenCode and 15.4% in the popover. The next report updates the display to 27.9% and 2,234 / 8,000 while the popover is open. The suite checks both entry points, repeated clicks, sidebar visibility after resizing, single-click editor input, outside dismissal, wheel scrolling at 38 × 11, session changes, Escape and unloading. [Context tests](../tests/context.test.ts) cover compaction, reverts, model selection, missing usage, cache accounting, stale frames and optional RPC validation.
+
+The default host test omits Token Usage. To repeat the combined check, set `TOKEN_USAGE_DIR` to a trusted, dependency-installed checkout or installed package directory (tested with 0.5.45). The session test also checks its sidebar title and the estimated breakdown. Set `CLICKABLE_TEST_THEME` to a dark-mode custom theme JSON file to test a different palette. The local combined check used a grayscale theme. The new popover still needs a 2.5.0 check. Linux verification for Context Details remains pending.
+
 ### Limits and manual checks
 
 Only stable 2.5.x hosts with mouse input enabled pass the version gate. Earlier versions were not tested. Other release lines and prereleases stay inactive. Repeat the suite for new patches because private host interfaces and prompt layout can change.

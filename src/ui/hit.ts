@@ -1,13 +1,25 @@
 import type { Plugin } from "@opencode/plugin/tui"
-import { isPainted, locate } from "./host.ts"
+import { contextTarget, isPainted, locate, type Mouse } from "./host.ts"
 
 export const commands = { agent: "agent.cycle", model: "model.list", variant: "variant.list" }
 export type Kind = keyof typeof commands
 const kinds = Object.keys(commands) as Kind[]
 
-export function identify(c: Plugin.Context, x: number, y: number) {
+export function identify(c: Plugin.Context, x: number, y: number, target?: Mouse["target"],
+  obscured?: (x: number, y: number, width: number) => boolean | undefined) {
   const { width, height } = c.renderer
   if (!Number.isSafeInteger(x) || !Number.isSafeInteger(y) || x < 0 || y < 0 || x >= width || y >= height) return
+  if (target) {
+    const context = contextTarget(c, target, x, y)
+    if (context) {
+      const { n, route, group, row, sidebar } = context
+      const painted = isPainted(c, n, x, y)
+      if (!painted) return
+      return { kind: "context" as const, target, context, anchor: group, painted, key: JSON.stringify([
+        sidebar, route, c.ui.model.current(), group.num, row.num, width, height, n.num, n.plainText, n.screenX, n.width, x, y,
+      ]) }
+    }
+  }
   const layout = locate(c, x, y)
   if (!layout) return
   const { targets, route, selection, editor, row, id } = layout
@@ -17,9 +29,11 @@ export function identify(c: Plugin.Context, x: number, y: number) {
     let count = 0
     for (const command of c.keymap.commands()) if (command.id === commands[kind]) count++
     if (count !== 1) return
-    const painted = isPainted(c, n, x, y)
+    // A fading popover can still cover the far end of a visible model label.
+    // Defer the command until we can verify the complete painted label again.
+    const painted = isPainted(c, n, x, y) || (obscured?.(n.screenX, y, n.width) && "busy")
     if (!painted) return
-    return { kind, editor, painted, key: JSON.stringify([
+    return { kind, anchor: editor, painted, key: JSON.stringify([
       route, selection, editor.num, row.num, width, height, n.num, n.plainText, n.screenX, n.width, x, y,
     ]) }
   }

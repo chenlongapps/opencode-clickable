@@ -1,5 +1,7 @@
 {
   "compilerOptions": {
+    "jsx": "preserve",
+    "jsxImportSource": "@opentui/solid",
     "target": "ES2022",
     "module": "NodeNext",
     "strict": true,

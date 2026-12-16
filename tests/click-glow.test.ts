@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { EventEmitter } from "node:events"
 import test from "node:test"
 import type { Plugin } from "@opencode/plugin/tui"
+import { subscribePress } from "../src/ui/host.ts"
 import { clickGlow } from "../src/ui/click-glow.ts"
 
 function fixture() {
@@ -266,4 +267,23 @@ test("disabled or incomplete hosts leave input intact and failed paint releases 
   Object.assign(h.renderer, { requestLive: undefined })
   assert.equal(h.setup(), undefined)
   assert.equal(h.renderer.processSingleMouseEvent, h.original)
+})
+
+test("popover dismissal forwards the same native press exactly once with or without glow", () => {
+  for (const enabled of [true, false]) {
+    const h = fixture()
+    Object.assign(h.context.options, { clickGlow: enabled })
+    const glow = h.setup()
+    const seen: number[] = []
+    const stop = subscribePress(h.context as unknown as Plugin.Context, (x, y) => {
+      seen.push(x, y, h.native.length)
+      stop?.()
+    }, () => {})
+    h.down(6, 4)
+    assert.deepEqual(seen, [6, 4, 0])
+    assert.equal(h.native.length, 1)
+    assert.equal(h.calls.live, Number(enabled))
+    glow?.()
+    assert.equal(h.renderer.processSingleMouseEvent, h.original)
+  }
 })

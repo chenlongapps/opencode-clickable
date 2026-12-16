@@ -42,10 +42,12 @@ function supported(c: Context) {
   return /^2\.5\.(0|[1-9]\d*)$/.test(c.app.version) && c.renderer.useMouse === true
 }
 
+const popoverOwner = Symbol.for("opencode-clickable.popover")
 const glowOwner = Symbol.for("opencode-clickable.glow")
 interface Input {
   processSingleMouseEvent(event: Pick<Mouse, "type" | "button" | "x" | "y">): boolean
   renderOffset?: number
+  [popoverOwner]?: () => void
   [glowOwner]?: () => void
 }
 
@@ -53,17 +55,29 @@ interface Input {
 // the parsed event before OpenTUI adjusts split-footer coordinates in place.
 export function subscribeGlow(c: Context, press: (x: number, y: number, button: 0 | 2) => void, cancel: () => void) {
   const r = c.renderer
-  const input = r as unknown as Input
-  input[glowOwner]?.()
-  if (!supported(c) || c.options?.clickGlow === false || process.env.OPENCODE_CLICKABLE_GLOW === "0") return
-  if (![input.processSingleMouseEvent, r.on, r.off, r.addPostProcessFn, r.removePostProcessFn,
-    r.requestLive, r.dropLive, r.requestRender, r.nextRenderBuffer?.colorMatrix].every(fn => typeof fn === "function")) return
+  if (c.options?.clickGlow === false || process.env.OPENCODE_CLICKABLE_GLOW === "0" ||
+      ![r.addPostProcessFn, r.removePostProcessFn, r.requestLive, r.dropLive, r.requestRender,
+        r.nextRenderBuffer?.colorMatrix].every(fn => typeof fn === "function")) {
+    const input = r as unknown as Input
+    input[glowOwner]?.()
+    return
+  }
+  return subscribePress(c, (x, y, button) => {
+    if (button === 0 || button === 2) press(x, y, button)
+  }, cancel, glowOwner)
+}
 
+export function subscribePress(c: Context, press: (x: number, y: number, button: number) => void,
+  cancel: () => void, owner: typeof glowOwner | typeof popoverOwner = popoverOwner) {
+  const r = c.renderer
+  const input = r as unknown as Input
+  input[owner]?.()
+  if (!supported(c) || ![input.processSingleMouseEvent, r.on, r.off].every(fn => typeof fn === "function")) return
   const original = input.processSingleMouseEvent
   const own = Object.getOwnPropertyDescriptor(input, "processSingleMouseEvent")
   let active = true
   const listen: Input["processSingleMouseEvent"] = function (this: Input, event) {
-    if (active && event.type === "down" && (event.button === 0 || event.button === 2)) {
+    if (active && event.type === "down") {
       try {
         const y = event.y - (input.renderOffset ?? 0)
         if (Number.isInteger(event.x) && Number.isInteger(y) && event.x >= 0 && event.x < r.width &&
@@ -77,7 +91,7 @@ export function subscribeGlow(c: Context, press: (x: number, y: number, button: 
     active = false
     cancel()
     try {
-      if (input[glowOwner] === dispose) delete input[glowOwner]
+      if (input[owner] === dispose) delete input[owner]
       if (input.processSingleMouseEvent === listen) {
         if (own) Object.defineProperty(input, "processSingleMouseEvent", own)
         else Reflect.deleteProperty(input, "processSingleMouseEvent")
@@ -87,10 +101,10 @@ export function subscribeGlow(c: Context, press: (x: number, y: number, button: 
     } catch { /* Renderer already destroyed. */ }
   }
   try {
-    input[glowOwner] = dispose
+    input[owner] = dispose
     input.processSingleMouseEvent = listen
     if (input.processSingleMouseEvent !== listen) return dispose()
-    r.on("resize", cancel)
+    if (owner === glowOwner) r.on("resize", cancel)
     r.on("blur", cancel)
     return dispose
   } catch { dispose() }
@@ -140,6 +154,8 @@ export function subscribe(c: Context, receive: Listener, cancel: () => void, unl
 // OpenCode does not expose a PromptMetadataRow ref. Validate its private shape
 // on each edge, using public OpenTUI geometry, children and hit testing.
 interface Node extends Label {
+  id: string
+  scrollBy?: unknown
   num: number
   screenY: number
   height: number
@@ -207,4 +223,54 @@ export function locate(c: Context, x: number, y: number) {
   } else if (dot >= 0 || rest.length > 2) return
   const targets = { agent, model, variant }
   return { route, selection, editor, row, targets, id }
+}
+
+// The native status text may include a separator and cost. Only the percentage
+// cells are actionable. Text is used exclusively for hit verification.
+export function contextTarget(c: Context, target: Mouse["target"], x?: number, y = target?.screenY) {
+  const n = target as unknown as Node
+  if (!n || n.height !== 1 || n.screenY !== y || !Number.isSafeInteger(n.num)) return
+  const text = n.plainText
+  if (!text ||
+      !Number.isSafeInteger(n.width) || !Number.isSafeInteger(n.screenX) || n.width < text.length ||
+      y === undefined) return
+  const sidebar = /^(\d+%) used$/.exec(text)
+  const footer = /^(?: · )?\d+(?:\.\d[KM])? \((\d+%)\)(?: · \$[\d,]+\.\d\d)?$/.exec(text)
+  const percent = sidebar?.[1] ?? footer?.[1]
+  if (!percent) return
+  const start = n.screenX + text.indexOf(percent)
+  if (start < 0 || start + percent.length > c.renderer.width || y < 0 || y >= c.renderer.height) return
+  // During reflow, node coordinates can be newer than the renderer's hit grid.
+  if (x !== undefined && (x < start || x >= start + percent.length || c.renderer.hitTest(x, y) !== n.num)) return
+  const route = c.ui.router.current()
+  if (route.type !== "session" || c.keymap.mode.current() !== "base") return
+  const group = n.parent
+  const row = group?.parent
+  const container = row?.parent
+  if (!container || !Number.isSafeInteger(group.num) || !Number.isSafeInteger(row.num)) return
+  const parts = children(group)
+  const siblings = children(row)
+  if (sidebar) {
+    const panel = container.parent
+    const frame = panel?.parent?.parent
+    if (!frame || y < container.screenY || y >= container.screenY + container.height ||
+        parts[0]?.plainText !== "Context" || !/^[\p{Nd}\p{Zs}.,’٬]+ tokens$/u.test(parts[1]?.plainText ?? "") ||
+        parts[2] !== n || parts[1].screenY !== y - 1 || parts[0].screenY !== y - 2 ||
+        parts[0].screenX !== n.screenX || parts[1].screenX !== n.screenX || siblings[0] !== group ||
+        typeof container.scrollBy !== "function" || children(panel)[1] !== container ||
+        !children(frame).some(child => child.id === "session-pane")) return
+  } else {
+    const editor = c.renderer.currentFocusedEditor as unknown as Node
+    if (!editor || editor.parent?.parent?.parent !== container || children(container).at(-1) !== row ||
+        row.screenY !== y || row.height !== 1 || y < editor.screenY + editor.height ||
+        siblings[1] !== group || parts.at(-1) !== n) return
+  }
+  let ancestor = n
+  for (let depth = 0; depth < 32; depth++) {
+    if (!ancestor?.visible || ancestor.isDestroyed) return
+    if (ancestor === (c.renderer.root as unknown as Node)) {
+      return { n, route, group, row, sidebar: !!sidebar, x: start, y, width: percent.length }
+    }
+    ancestor = ancestor.parent
+  }
 }

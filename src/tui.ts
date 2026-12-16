@@ -6,12 +6,11 @@ import { clickGlow } from "./ui/click-glow.ts"
 export default {
   id: "opencode-clickable",
   setup(context) {
-    const labels = observe(context, (kind) => context.keymap.dispatch(commands[kind]))
+    const labels = observe(context, kind => context.keymap.dispatch(commands[kind]))
     const glow = clickGlow(context)
     if (!glow) return labels
     return () => {
-      glow()
-      labels?.()
+      try { labels?.() } finally { glow() }
     }
   },
 } satisfies Plugin.Definition

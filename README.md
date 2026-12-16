@@ -1,10 +1,9 @@
 <h1 align="center">opencode-clickable</h1>
 
-<p align="center">Click model, reasoning level and agent labels in the OpenCode terminal.</p>
+<p align="center">Click context percentages, model, reasoning level and agent labels in the OpenCode terminal.</p>
 
 <p align="center">
   <a href="https://www.npmjs.com/package/opencode-clickable" target="_blank" rel="noopener noreferrer"><img alt="npm" src="https://img.shields.io/npm/v/opencode-clickable?style=flat-square&logo=npm" /></a>
-  <a href="https://www.npmjs.com/package/opencode-clickable" target="_blank" rel="noopener noreferrer"><img alt="npm downloads" src="https://img.shields.io/npm/dm/opencode-clickable" /></a>
   <a href="https://github.com/chenlongapps/opencode-clickable/actions/workflows/ci.yml" target="_blank" rel="noopener noreferrer"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/chenlongapps/opencode-clickable/ci.yml?style=flat-square&branch=main&label=ci" /></a>
   <a href="https://github.com/chenlongapps/opencode-clickable/blob/main/LICENSE" target="_blank" rel="noopener noreferrer"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-yellow?style=flat-square" /></a>
 </p>
@@ -35,12 +34,13 @@ Restart OpenCode. The command adds the plugin to your global `cli.json`.
 
 ### Features
 
+- **Context Details** opens from the usage percentage below the prompt or in the session sidebar.
 - **Clickable Labels** open native pickers or cycle agents with a left click.
 - **Native-style Context Menus** put relevant actions under each label.
 - **Soft Glow** shows a soft spot for left presses and a hollow ring for right presses anywhere in the terminal UI.
 - **Theme-aware Rendering** matches menus and glows to the active OpenCode theme.
 - **Preserved Keyboard Shortcuts** let you keep using the keyboard and dragging to select text.
-- **Lightweight and Private** with no third-party runtime dependencies, network requests or telemetry.
+- **Lightweight and Private** with no third-party runtime dependencies or telemetry.
 
 ---
 
@@ -50,11 +50,22 @@ Press and release on the same visible character cell without holding modifier ke
 
 | Label | Left click | Right click |
 | --- | --- | --- |
+| Context percentage | Open Context Details | Native behavior |
 | Model | Open the model picker | Switch models, copy the raw model ID or choose an available recent model |
 | Reasoning level | Open the variant picker | Choose Default or a level the model offers |
 | Agent | Cycle agents | Choose a visible primary agent, including custom agents |
 
 Hover and left-click to select. Scroll long menus with the wheel. Click outside, right-click inside, or press Esc or Ctrl+C to close.
+
+### Context Details
+
+Click the digits or `%` in the native usage indicator. The popover opens above the footer or beside the sidebar. Click the same percentage again, press Esc, type or click outside to close it. Outside clicks still reach their targets. Scroll inside the popover to see more on small screens.
+
+**Context Details** shows the percentage used, token count and context limit with a usage bar. It follows the latest eligible assistant report, including reasoning and cache reads and writes. Switching models leaves the previous report in place until the new model reports usage. If OpenCode hides the percentage, the plugin adds no substitute.
+
+With [opencode-token-usage](https://github.com/chenlongapps/opencode-token-usage) installed, the popover also asks the OpenCode server for the latest request estimate. **Breakdown · Estimated** uses the six estimated counts as its own total. The stacked bar and legend share solid theme colors, using distinct shades on monochrome themes. Missing, stale or mismatched snapshots hide this section. Clickable registers no capture hook.
+
+Use the wheel, arrows, Page Up/Down or Home/End to scroll. Press Esc to close.
 
 ### Configuration
 
@@ -90,6 +101,7 @@ For a persistent setting, add `export OPENCODE_CLICKABLE_GLOW=0` to your shell p
 ### Compatibility
 
 - Tested with OpenCode **2.5.0 and 2.5.1** on macOS arm64 and Linux arm64 (container). Other stable 2.5.x patches depend on host capabilities and layout. Other release lines and prereleases stay inactive.
+- The popover was tested on macOS arm64 with 2.5.1. It requires the native footer or sidebar layout and host support for OpenTUI and Solid.
 - Both press and release must reach OpenCode. The VS Code integrated terminal and iTerm2 may intercept right clicks for their own menus, depending on settings. Neither has been verified here.
 - Private API changes may disable labels, individual menu actions or glow. Other platforms and terminal combinations remain unverified.
 

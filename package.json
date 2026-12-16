@@ -9,6 +9,7 @@
   },
   "files": [
     "src/**/*.ts",
+    "src/**/*.tsx",
     "README.zh-CN.md"
   ],
   "scripts": {

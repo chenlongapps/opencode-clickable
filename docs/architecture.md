@@ -4,17 +4,29 @@
 
 ### Entry point and ownership
 
-The package exports `./tui` directly from [src/tui.ts](../src/tui.ts). TypeScript checks types only. There is no build, dist directory or lifecycle compilation. The plugin makes no network requests, collects no telemetry and creates no polling loop or log files. Menus load OpenTUI and Solid from the host at runtime.
+The package exports `./tui` directly from [src/tui.ts](../src/tui.ts). TypeScript checks types only. There is no build, dist directory or lifecycle compilation. The plugin collects no telemetry and creates no polling loop or log files. Context Details can read one optional RPC on the connected OpenCode server. Menus load OpenTUI and Solid from the host at runtime.
 
 The [TUI API](https://opencode.ai/docs/build/plugins/cli/) supplies lifecycle, routes, model state and command dispatch. Keep private integration in [host.ts](../src/ui/host.ts) and [menu-host.ts](../src/ui/menu-host.ts). Setup starts label observation and Soft Glow independently. Both require a stable 2.5.x version string and `renderer.useMouse === true`.
 
 ### From mouse event to command
 
 1. OpenTUI exposes the root's `onMouse` setter. The adapter reads private `_mouseListener` to call the previous handler first. Consumed events, modifiers and drag gestures do not trigger actions. An active text selection also blocks context menus.
-2. [mouse.ts](../src/ui/mouse.ts) records the button, hit and time on press. Release must match in under 1.5 seconds. [hit.ts](../src/ui/hit.ts) checks the cell, editor, route, model selection, screen dimensions, row, label geometry and unique command on both edges.
+2. [mouse.ts](../src/ui/mouse.ts) records the button, hit and time on press. Release must match in under 1.5 seconds. [hit.ts](../src/ui/hit.ts) checks the cell, target anchor, route, model selection, screen dimensions, row, label geometry and unique command on both edges.
 3. The host exposes no reference to its private `PromptMetadataRow`. The adapter inspects visible siblings of `currentFocusedEditor` in base mode on home and session routes. It cross-checks `hitTest`, node bounds, model and agent data. A truncated model needs a matching nonempty prefix and trailing ellipsis. Dialogs, overlapping nodes and ambiguous layouts can prevent a hit.
 4. [frame.ts](../src/core/frame.ts) compares the label with the actual `currentRenderBuffer`. Private `withResolvedChars` supplies UTF-8 byte lengths while the native buffer is leased. Zero-length continuation cells belong to the preceding glyph. This preserves wide and combining characters. Internal spaces count, separators and outer padding do not. Only the intersected label is decoded, but computing its byte offset costs more on larger frames.
 5. Stale or clipped text fails validation. A busy frame on release permits two further checks 12 ms apart without replaying input. The entry point dispatches `model.list`, `variant.list` or `agent.cycle` for left clicks. Right clicks request a menu.
+
+### Context Details
+
+The same root listener passes the mouse target to [host.ts](../src/ui/host.ts) for left clicks. The session footer status is the last text child of the usage group on the focused prompt’s bottom row. Its live-status separator and cost can share the text node. The sidebar has a separate path through the session frame, panel, scroll box and first Context section. Its heading, token line and percentage align vertically. This path works without editor focus. Both paths check visible ancestors, bounds, hit ID and the painted text. The matched substring limits the clickable cells to digits and the percent sign. No screen text supplies statistics.
+
+[The popover controller](../src/ui/popover.ts) tracks one percentage and revalidates the session, mode and node after import and on rendered frames. It shares the parsed press observer with Soft Glow, including when glow is disabled. Outside presses close the view before OpenTUI dispatches the original event once. Only Escape is consumed. The editor keeps its focus.
+
+[The view](../src/ui/context-view.ts) mounts an absolute, non-focusable scroll box below the menu layer. A Solid root owns the report and RPC. Closing disposes the root and removes the box immediately. When the renderer allows a buffer copy, the final cells fade for 100 ms without a hit target.
+
+[context.ts](../src/core/context.ts) follows [OpenCode 2.5.1 contextUsage](https://github.com/anomalyco/opencode/blob/v2.5.1/packages/tui/src/util/session.ts) and the client’s `lastAssistantWithUsage`. It walks the reactive session message list backwards before the revert boundary and stops at a completed compaction. An unloaded boundary, incomplete report, explicit zero total or unknown limit leaves usage unavailable. The reporting model supplies the limit at the session location. Input, output, reasoning, cache read and cache write count once. Percentages retain overages and remaining capacity stops at zero.
+
+While mounted, a change in the report refreshes `opencode-token-usage.context.latest` with the session ID, location and a two-second abort deadline. There is no session-tree fetch or capture hook. The [source RPC](https://github.com/chenlongapps/opencode-token-usage/blob/main/src/services/context/context-rpc.ts) exposes no request ID. Capture may precede assistant creation, so the previous message time (completion for an assistant) and the report’s completion or first token bound the snapshot. Both times come from the server. Missing bounds, mismatched provider/model, invalid counts and empty totals suppress estimates. Each share divides by the sum of the six estimates. Cleanup aborts outstanding work and ignores late replies.
 
 ### Context menus
 

@@ -1,10 +1,9 @@
 <h1 align="center">opencode-clickable</h1>
 
-<p align="center">在 OpenCode 终端中，直接点击模型、推理深度和 Agent 标签。</p>
+<p align="center">在 OpenCode 终端中，直接点击上下文占比、模型、推理深度和 Agent 标签。</p>
 
 <p align="center">
   <a href="https://www.npmjs.com/package/opencode-clickable" target="_blank" rel="noopener noreferrer"><img alt="npm" src="https://img.shields.io/npm/v/opencode-clickable?style=flat-square&logo=npm" /></a>
-  <a href="https://www.npmjs.com/package/opencode-clickable" target="_blank" rel="noopener noreferrer"><img alt="npm downloads" src="https://img.shields.io/npm/dm/opencode-clickable" /></a>
   <a href="https://github.com/chenlongapps/opencode-clickable/actions/workflows/ci.yml" target="_blank" rel="noopener noreferrer"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/chenlongapps/opencode-clickable/ci.yml?style=flat-square&branch=main&label=ci" /></a>
   <a href="https://github.com/chenlongapps/opencode-clickable/blob/main/LICENSE" target="_blank" rel="noopener noreferrer"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-yellow?style=flat-square" /></a>
 </p>
@@ -35,12 +34,13 @@ opencode plugin add opencode-clickable@latest
 
 ### 功能
 
+- **上下文详情** 可从输入框底部或会话侧栏的上下文使用占比打开。
 - **可点击标签** 让你用左键打开模型或推理深度选择器，或轮换 Agent。
 - **原生风格右键菜单** 根据标签提供相应操作。
 - **点击柔光** 覆盖整个终端界面，左键显示实心柔光，右键显示空心光环。
 - **主题适配** 让菜单和柔光跟随当前 OpenCode 主题。
 - **保留快捷键**，也可照常拖动选择文本。
-- **轻量与隐私**　插件无第三方运行时依赖，不发起网络请求，也不收集遥测数据。
+- **轻量与隐私**　插件无第三方运行时依赖，不收集遥测数据。
 
 ---
 
@@ -50,11 +50,22 @@ opencode plugin add opencode-clickable@latest
 
 | 标签 | 左键 | 右键 |
 | --- | --- | --- |
+| 上下文占比 | 打开 Context Details | 保留原生行为 |
 | 模型 | 打开模型选择器 | 切换模型、复制原始模型 ID 或选择最近用过且当前可用的模型 |
 | 推理深度 | 打开推理深度选择器 | 选择默认值或模型支持的深度 |
 | Agent | 轮换 Agent | 选择可见的主 Agent，包括自定义 Agent |
 
 悬停后单击左键选择，长菜单可用滚轮浏览。点击菜单外部、在菜单内单击右键，或按 Esc、Ctrl+C 即可关闭。
+
+### 上下文详情
+
+左键点击原生占比的数字或 `%`。气泡优先显示在底部入口上方或侧栏入口左侧。再次点击占比、按 Esc、开始输入或点击外部即可关闭。外部点击仍会触发原有操作。小窗口中可在气泡内滚动。
+
+**Context Details** 显示上下文使用占比、已用 Token 数和容量上限，并用进度条呈现使用情况。用量来自最近一条有效的助手消息，包含推理及缓存读写。切换模型后，在新模型报告用量前仍显示上一条报告。OpenCode 隐藏占比时，插件不会另加入口。
+
+同时安装 [opencode-token-usage](https://github.com/chenlongapps/opencode-token-usage) 后，气泡会尝试从 OpenCode 服务端读取最近一次请求的来源估算。**Breakdown · Estimated** 以六类估算值之和为分母，独立计算各类占比。堆叠条和图例使用相同的实心色块，黑白主题下用不同灰度区分各类来源。快照缺失、过期或模型不匹配时，自动隐藏该部分。Clickable 不注册请求捕获 Hook。
+
+使用滚轮、上下方向键、Page Up/Down 或 Home/End 滚动，按 Esc 关闭。
 
 ### 配置
 
@@ -90,6 +101,7 @@ OPENCODE_CLICKABLE_GLOW=0 opencode
 ### 兼容性
 
 - 已在 macOS arm64 和 Linux arm64 容器中验证 OpenCode **2.5.0 和 2.5.1**。其他 2.5.x 稳定版须通过宿主能力和布局检查。其他版本系列及预发布版不会启用插件。
+- 上下文气泡已在 macOS arm64 的 2.5.1 上验证，需要原生底部或侧栏布局，以及宿主的 OpenTUI 和 Solid 支持。
 - 终端须转发按下和松开事件。视设置而定，VS Code 集成终端和 iTerm2 可能拦截右键并显示自己的菜单。两者均未单独验证。
 - 私有 API 变化可能导致标签、部分菜单操作或柔光失效。其他平台和终端组合尚未验证。
 
