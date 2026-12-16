@@ -4,6 +4,12 @@ Click OpenCode’s existing prompt labels in a mouse-enabled terminal. The plugi
 
 [简体中文](README.zh-CN.md)
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/demo-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="assets/demo-light.svg">
+  <img alt="Switch models, reasoning levels and agents in OpenCode with left clicks and context menus. Solid and ring-shaped glows show each press." src="assets/demo-light.svg" width="100%">
+</picture>
+
 | Left click | Native command | Default shortcut |
 | --- | --- | --- |
 | Model | `model.list` opens the picker | Ctrl+X then M |

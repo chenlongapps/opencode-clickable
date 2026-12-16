@@ -4,6 +4,12 @@
 
 [English](README.md)
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/demo-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="assets/demo-light.svg">
+  <img alt="在 OpenCode 中左键点击或使用右键菜单切换模型、思考深度和 Agent。实心柔光和空心光环分别表示左键和右键。" src="assets/demo-light.svg" width="100%">
+</picture>
+
 | 左键点击 | 原生命令 | 默认快捷键 |
 | --- | --- | --- |
 | 模型名 | `model.list` 打开模型选择器 | Ctrl+X 后按 M |
