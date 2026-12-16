@@ -25,11 +25,17 @@ function frame(c: Context) {
 }
 
 export function isPainted(c: Context, n: Label, x: number, y: number) {
-  return frame(c).withResolvedChars(
-    { addLineBreaks: false, cellLengths: true },
-    (bytes, { width, height }, lengths) => width === c.renderer.width && height === c.renderer.height &&
-      painted(bytes, width, height, lengths, n, x, y),
-  ) === true
+  try {
+    return frame(c).withResolvedChars(
+      { addLineBreaks: false, cellLengths: true },
+      (bytes, { width, height }, lengths) => width === c.renderer.width && height === c.renderer.height &&
+        painted(bytes, width, height, lengths, n, x, y),
+    ) === true
+  } catch (error) {
+    // A live frame can temporarily own the native output buffer.
+    if (error instanceof Error && error.message.endsWith("OutputBusy")) return "busy"
+    return false
+  }
 }
 
 function supported(c: Context) {
@@ -90,7 +96,7 @@ export function subscribeGlow(c: Context, press: (x: number, y: number, button: 
   } catch { dispose() }
 }
 
-export function subscribe(c: Context, receive: Listener, cancel: () => void) {
+export function subscribe(c: Context, receive: Listener, cancel: () => void, unload: () => void) {
   // Verified 2.5.0–1. Permit stable patches only with matching capabilities.
   if (!supported(c)) return
   const r = c.renderer
@@ -111,7 +117,7 @@ export function subscribe(c: Context, receive: Listener, cancel: () => void) {
   function dispose() {
     if (!active) return
     active = false
-    cancel()
+    unload()
     try {
       r.off("resize", cancel)
       r.off("blur", cancel)

@@ -189,3 +189,26 @@ test("a later handler survives cleanup and rapid releases cannot replay a click"
   dispose?.()
   assert.equal(h.root._mouseListener, later)
 })
+
+test("a busy output lease retries only the same hit, without replaying mouse events", async () => {
+  for (const reason of ["same", "blur", "unload", "move", "consumed"]) {
+    const h = host()
+    const dispose = plugin.setup(h.context)
+    const frame = h.context.renderer.currentRenderBuffer
+    const read = Reflect.get(frame, "withResolvedChars")
+    h.send("down", 8)
+    Object.assign(frame, { withResolvedChars() { throw new Error("OutputBusy") } })
+    if (reason === "consumed") {
+      const event = { type: "up", button: 0, x: 8, y: 1, modifiers: {}, defaultPrevented: true }
+      h.root._mouseListener(event)
+    } else h.send("up", 8)
+    Object.assign(frame, { withResolvedChars: read })
+    if (reason === "blur") h.listeners.get("blur")?.()
+    if (reason === "unload") dispose?.()
+    if (reason === "move") h.send("move", 9)
+    await new Promise(resolve => setTimeout(resolve, 35))
+    assert.deepEqual(h.dispatched, reason === "same" ? ["model.list"] : [])
+    assert.deepEqual(h.native, reason === "move" ? ["down", "up", "move"] : ["down", "up"])
+    dispose?.()
+  }
+})

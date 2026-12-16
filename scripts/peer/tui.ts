@@ -20,7 +20,9 @@ export default {
         return true
       }
       if (data === "~") {
-        c.ui.router.navigate({ type: "session", sessionID: process.env.SECOND_SESSION })
+        const current = c.ui.router.current().sessionID
+        const sessionID = current === process.env.SECOND_SESSION ? process.env.FIRST_SESSION : process.env.SECOND_SESSION
+        c.ui.router.navigate({ type: "session", sessionID })
         return true
       }
       if (data === "@") {

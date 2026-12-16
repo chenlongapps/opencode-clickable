@@ -12,6 +12,20 @@ Click OpenCode’s existing prompt labels in a mouse-enabled terminal. The plugi
 
 Click visible text without modifiers. If the default variant is hidden, use Ctrl+T on a model with variants. Dragging still selects text. OpenTUI may treat rapid clicks as text selection.
 
+## Context menus
+
+Right-click and release on the same cell of a visible prompt label. Internal spaces count. The terminal must forward both events. Tabs keep their own menu. The prompt editor, messages, code and blank space have no plugin menu.
+
+| Right click | Actions |
+| --- | --- |
+| Model | Open the native picker, copy the raw model ID, or select a recent model available in this location |
+| Reasoning variant | Choose Default or any variant reported by the model |
+| Agent | Select a visible primary agent directly, including custom agents |
+
+A check marks the current choice. Hover and left-click to select, or scroll longer lists. Click outside, right-click the menu, or press Esc or Ctrl+C to close. Like the native tab menu, this menu has no arrow-key navigation. Resize, blur, route changes and unloading dismiss it.
+
+The [2.5.1 tab menu](https://github.com/anomalyco/opencode/blob/v2.5.1/packages/tui/src/component/session-tabs.tsx) is internal. The plugin uses the same OpenTUI boxes, scrolling, theme tokens and terminal-cell sizing. It dispatches `model.list` and uses the public variant API. For recent models, agent selection and clipboard access, `menu-host.ts` checks the Solid context of the host keymap layer for unique compatible services. Missing or ambiguous services hide the affected actions. Clipboard delivery depends on the host and terminal.
+
 ## Install in a project
 
 Use OpenCode **2.5.0 or later in the 2.5 series** with mouse input enabled. Start in this checkout with npm available. Replace the project path below. This installs a local archive without contacting a registry.
@@ -33,7 +47,7 @@ npm uninstall --prefix .opencode/local --offline --ignore-scripts --no-audit --n
 
 ## Soft Glow
 
-Left presses create a soft spot and right presses create a ring with a transparent center, including in blank space, the prompt and dialogs. Both tint only the background, expand from 2 to 5 columns and fade over 500 ms. The glow follows the current theme’s text color, adjusting brightness for low contrast. Modified presses also show feedback. Label commands remain left-click only. Right-click feedback requires the terminal to forward the press to OpenTUI.
+Left presses create a soft spot and right presses create a ring with a transparent center, including in blank space, the prompt and dialogs. Both tint only the background, expand from 2 to 5 columns and fade over 500 ms. The glow follows the current theme’s text color, adjusting brightness for low contrast. Modified presses also show feedback. Right-click feedback requires the terminal to forward the press to OpenTUI.
 
 Soft Glow is on by default. To disable it for one launch while keeping clickable labels, run `OPENCODE_CLICKABLE_GLOW=0 opencode`. For a persistent setting, export that variable in your shell profile. Hosts that pass plugin options can also set `clickGlow` to `false`.
 
@@ -54,7 +68,7 @@ Both press and release must match the same painted label, location, editor, rout
 
 ## Development
 
-npm ships TypeScript directly through `./tui` → `src/tui.ts`. There is no build, dist directory or lifecycle compilation. Host imports are type-only. The plugin has zero third-party runtime dependencies, network calls, telemetry, polling or log files.
+npm ships TypeScript directly through `./tui` → `src/tui.ts`. There is no build, dist directory or lifecycle compilation. Menus load OpenTUI and Solid from the host at runtime. The plugin has zero third-party runtime dependencies, network calls, telemetry, polling or log files.
 
 Use Node 26.4+, npm, Python 3.11+ and an OpenCode 2 binary. Run from the checkout.
 
@@ -70,7 +84,7 @@ python3 -m pip install pyte==0.8.2
 OPENCODE_BIN=/absolute/path/to/opencode npm run test:host -- "$archive"
 ```
 
-Keep private access in `src/ui/host.ts`, gestures in `mouse.ts`, hit checks in `hit.ts`, decoding in `src/core/frame.ts` and dispatch in the entry point. Update the archive allowlist in `scripts/check-package.mjs` when adding runtime files. TypeScript only checks types. Node loads an extracted package by self-reference. The PTY suite installs the tarball in isolated homes and checks actual terminal output on home and session screens.
+Keep private access in `src/ui/host.ts` and `src/ui/menu-host.ts`, gestures in `mouse.ts`, hit checks in `hit.ts`, decoding in `src/core/frame.ts` and dispatch in the entry point. Update the archive allowlist in `scripts/check-package.mjs` when adding runtime files. TypeScript only checks types. Node loads an extracted package by self-reference. The PTY suite installs the tarball in isolated homes and checks actual terminal output on home and session screens.
 
 CI packs once and checks the same SHA-256 on each host. Configure [npm Trusted Publishing](https://docs.npmjs.com/trusted-publishers/) for `release.yml`. Manually run Release on main with the exact new stable package version. It reruns CI and publishes only the verified archive.
 

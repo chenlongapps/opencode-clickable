@@ -16,8 +16,10 @@ export function identify(c: Plugin.Context, x: number, y: number) {
     if (!n || n.num !== id) continue
     let count = 0
     for (const command of c.keymap.commands()) if (command.id === commands[kind]) count++
-    if (count !== 1 || !isPainted(c, n, x, y)) return
-    return { kind, editor, key: JSON.stringify([
+    if (count !== 1) return
+    const painted = isPainted(c, n, x, y)
+    if (!painted) return
+    return { kind, editor, painted, key: JSON.stringify([
       route, selection, editor.num, row.num, width, height, n.num, n.plainText, n.screenX, n.width, x, y,
     ]) }
   }

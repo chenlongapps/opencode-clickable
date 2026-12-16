@@ -12,6 +12,20 @@
 
 点击可见文字时请松开修饰键。如果模型支持思考深度但当前标签不可见，可先按 Ctrl+T。拖动仍可选择文字。OpenTUI 可能把快速连击识别为选词。
 
+## 右键菜单
+
+在可见标签的同一字符格按下并松开右键，标签内部空格也有效。终端需要转发按下和释放事件。原生标签页保留自己的菜单。输入框、消息、代码和空白处不会弹出插件菜单。
+
+| 右键点击 | 操作 |
+| --- | --- |
+| 模型名 | 打开原生选择器、复制不含提供商前缀的模型 ID，或直接选择当前位置可用的最近模型 |
+| 思考深度 | 选择默认值或模型实际提供的任一深度 |
+| Agent 名称 | 直接选择可见的主 Agent，包括自定义 Agent |
+
+当前项用勾号标记。悬停后左键选择，长列表支持滚动。点击外部、在菜单内单击右键、按 Esc 或 Ctrl+C 均可关闭。与原生标签页菜单一致，不提供方向键导航。调整窗口大小、失焦、切换页面或会话、卸载插件时菜单会关闭。
+
+[2.5.1 原生标签页菜单](https://github.com/anomalyco/opencode/blob/v2.5.1/packages/tui/src/component/session-tabs.tsx) 未公开导出。插件沿用相同的 OpenTUI 容器、滚动列表、主题色和字符格尺寸规则。模型选择器调用 `model.list`，思考深度使用公开 API。最近模型、Agent 直切和剪贴板依赖 `menu-host.ts` 从宿主快捷键层的 Solid 上下文识别内部服务。缺失或无法唯一确认时隐藏对应操作。剪贴板能否写入取决于宿主和终端。
+
 ## 项目内安装
 
 最低支持 OpenCode **2.5.0**，目前限 2.5 系列稳定版。请启用鼠标。在本仓库运行以下命令，将项目路径换成实际目录。安装本地压缩包无需访问 npm 仓库。
@@ -33,7 +47,7 @@ npm uninstall --prefix .opencode/local --offline --ignore-scripts --no-audit --n
 
 ## 点击柔光（Soft Glow）
 
-在空白处、输入框、文本和弹窗等任意位置按下左键会出现实心柔光，右键则显示中心透明的光环。两者仅改变背景，半径从 2 列扩展到 5 列，在 500 毫秒内淡出。光晕跟随当前主题文字色，对比度不足时会调整明暗。按住修饰键点击也有反馈，标签命令仍仅响应左键。右键反馈需要终端将事件传给 OpenTUI。
+在空白处、输入框、文本和弹窗等任意位置按下左键会出现实心柔光，右键则显示中心透明的光环。两者仅改变背景，半径从 2 列扩展到 5 列，在 500 毫秒内淡出。光晕跟随当前主题文字色，对比度不足时会调整明暗。按住修饰键点击也有反馈。右键反馈需要终端将事件传给 OpenTUI。
 
 柔光默认开启。使用 `OPENCODE_CLICKABLE_GLOW=0 opencode` 可在本次启动时关闭柔光，保留标签点击功能。要长期关闭，可在 shell 配置文件中加入 `export OPENCODE_CLICKABLE_GLOW=0`。支持传入插件选项的宿主也可将 `clickGlow` 设为 `false`。
 
@@ -54,7 +68,7 @@ npm uninstall --prefix .opencode/local --offline --ignore-scripts --no-audit --n
 
 ## 开发与发布
 
-npm 通过 `./tui` 直接加载 `src/tui.ts`。无 Build、无 dist、无生命周期编译。宿主依赖仅作类型导入。插件没有第三方运行时依赖、网络请求、遥测、轮询或日志文件。
+npm 通过 `./tui` 直接加载 `src/tui.ts`。无 Build、无 dist、无生命周期编译。菜单运行时加载宿主提供的 OpenTUI 和 Solid。插件没有第三方运行时依赖、网络请求、遥测、轮询或日志文件。
 
 开发使用 Node 26.4+、npm、Python 3.11+ 和 OpenCode 2 可执行文件。在仓库内执行以下命令。
 
@@ -70,7 +84,7 @@ python3 -m pip install pyte==0.8.2
 OPENCODE_BIN=/absolute/path/to/opencode npm run test:host -- "$archive"
 ```
 
-私有访问集中在 `src/ui/host.ts`。手势由 `mouse.ts` 处理，命中验证在 `hit.ts`，帧解码在 `src/core/frame.ts`，入口负责命令分发。新增运行时文件时同步更新 `scripts/check-package.mjs` 的包内容清单。TypeScript 仅做类型检查。Node 通过解包后的包名自引用验证入口。伪终端测试隔离安装 tarball，检查首页和会话页的真实屏幕输出。
+私有访问集中在 `src/ui/host.ts` 和 `src/ui/menu-host.ts`。手势由 `mouse.ts` 处理，命中验证在 `hit.ts`，帧解码在 `src/core/frame.ts`，入口负责命令分发。新增运行时文件时同步更新 `scripts/check-package.mjs` 的包内容清单。TypeScript 仅做类型检查。Node 通过解包后的包名自引用验证入口。伪终端测试隔离安装 tarball，检查首页和会话页的真实屏幕输出。
 
 CI 只打包一次，各宿主校验同一份 SHA-256。为 `release.yml` 配置 [npm Trusted Publishing](https://docs.npmjs.com/trusted-publishers/) 后，在 main 分支手动运行 Release，输入与包一致的新稳定版本号。工作流重新执行 CI，仅发布通过验证的原包。
 
