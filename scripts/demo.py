@@ -47,11 +47,11 @@ def during(start, end, content):
 moves = [
     (0, 41, 10), (400, 41, 10),
     (990, 16, 16, 1100, "left"), (1950, 17, 10, 2380, "left"),
-    (3180, 31, 16, 3310, "left"), (4200, 15, 11, 4660, "left"),
+    (3180, 37, 16, 3310, "left"), (4200, 15, 11, 4660, "left"),
     (5480, 7, 16, 5620, "left"), (6540, 7, 16, 6650, "left"),
     (7330, 16, 16, 7450, "right"), (8000, 25, 16),
     (8290, 25, 16), (8820, 23, 19, 9100, "left"),
-    (9800, 31, 16, 9930, "right"), (10500, 39, 17),
+    (9800, 35, 16, 9930, "right"), (10500, 39, 17),
     (10800, 39, 17), (11200, 28, 14, 11260, "left"),
     (11850, 7, 16, 11940, "right"), (12470, 15, 18, 12800, "left"),
     (13450, 7, 16, 13550, "left"),
@@ -131,18 +131,20 @@ def build(mode):
     def prompt(agent, model, variant):
         plan = agent == "Plan"
         color = "plan" if plan else "blue"
+        model_x = 12 if plan else 13
+        provider_x = model_x + len(model) + 1
         return (rect(2.35, 13, .3, 4.5, color) + label(5, 16, agent, color)
-                + label(11-plan, 16, "·", "muted") + label(13-plan, 16, model)
-                + label(21-plan, 16, "OpenAI ·", "muted") + label(30-plan, 16, variant, "warning", True))
+                + label(model_x-2, 16, "·", "muted") + label(model_x, 16, model)
+                + label(provider_x, 16, "OpenAI ·", "muted") + label(provider_x+9, 16, variant, "warning", True))
 
     states = {
-        "initial": prompt("Build", "GPT-5.4", "low"),
-        "alt": prompt("Build", "GPT-5.5", "high"),
-        "plan": prompt("Plan", "GPT-5.4", "low"),
+        "initial": prompt("Build", "GPT-6.2 Sol", "low"),
+        "alt": prompt("Build", "GPT-6.3 Astra", "high"),
+        "plan": prompt("Plan", "GPT-6.2 Sol", "low"),
     }
     definitions = "".join(f'<g id="{name}">{state}</g>' for name, state in states.items())
     initial, alt, plan = (f'<use href="#{name}"/>' for name in states)
-    fg.extend([during(0, 2470, initial), during(2470, 4750, prompt("Build", "GPT-5.5", "low")),
+    fg.extend([during(0, 2470, initial), during(2470, 4750, prompt("Build", "GPT-6.3 Astra", "low")),
                during(4750, 5710, alt), during(5710, 6740, plan), during(6740, 9190, alt),
                during(9190, 12890, initial), during(12890, 13640, plan), during(13640, DURATION, initial)])
     background = f'<rect width="100%" height="100%" y="96"/><g>{shade}{"".join(bg)}</g>'
@@ -161,18 +163,26 @@ def build(mode):
                  + during(start, hover, rect(8.35, 9, .3, 1, "blue"))
                  + during(hover, end, rect(8.35, target, .3, 1, "blue")))
         if model:
-            back += rect(8, 12, 60, 3, "band")
+            cuts.append(during(start, end, rect(0, 13, 76, 5, "cut")))
+            back += rect(8, 15, 60, 3, "band")
             front += (label(12, 6, "Search models", "muted") + rect(12, 6, .12, 1, "ink") + label(12, 8, "Recent", "muted", True)
-                      + label(12, 9, "GPT-5.4") + label(12, 10, "GPT-5.5")
-                      + label(12, 13, "connect integration") + label(32, 13, "ctrl+a", "muted")
-                      + label(49, 13, "favorite") + label(58, 13, "ctrl+f", "muted"))
-            for y in (9, 10):
-                front += during(start, hover, label(20, y, "OpenAI", "detail" if y == 9 else "muted"))
-                front += during(hover, end, label(20, y, "OpenAI", "detail" if y == 10 else "muted"))
+                      + label(12, 16, "connect integration") + label(32, 16, "ctrl+a", "muted")
+                      + label(49, 16, "favorite") + label(58, 16, "ctrl+f", "muted"))
+            recent = {9: ("GPT-6.2 Sol", "OpenAI"), 10: ("GPT-6.3 Astra", "OpenAI"),
+                      11: ("DeepSeek V4.1 Flash 1214", "DeepSeek"), 12: ("Kimi K3.1 Pro", "Moonshot AI"),
+                      13: ("MiniMax-M4", "MiniMax")}
+            for y, (name, provider) in recent.items():
+                front += label(12, y, name)
+                x = 13 + len(name)
+                if y in (9, 10):
+                    front += during(start, hover, label(x, y, provider, "detail" if y == 9 else "muted"))
+                    front += during(hover, end, label(x, y, provider, "detail" if y == 10 else "muted"))
+                else:
+                    front += label(x, y, provider, "muted")
         else:
             front += label(12, 6, "Select variant")
             front += "".join(label(12, i, s) for i, s in enumerate(["Default", "low", "medium", "high"], 8))
-        overlay(start, end, 8, 5, 60, 10 if model else 8, "dialog", back, front)
+        overlay(start, end, 8, 5, 60, 13 if model else 8, "dialog", back, front)
 
     # menu-view.ts clamps the menu to the last terminal row.
     def menu(start, end, x, rows, hovers):
@@ -183,9 +193,11 @@ def build(mode):
                         for i, s in enumerate(rows))
         overlay(start, end, x, top, w, len(rows), "raised", back, front)
 
-    menu(7540, 9190, 16, ["Switch model", "Copy model ID", "Recent models", "✓ GPT-5.5 · openai", "GPT-5.4 · openai"],
+    menu(7540, 9190, 16, ["Switch model", "Copy model ID", "Recent models", "✓ GPT-6.3 Astra · openai",
+                          "DeepSeek V4.1 Flash 1214 · deepseek", "Kimi K3.1 Pro · moonshotai",
+                          "MiniMax-M4 · minimax", "GPT-6.2 Sol · openai"],
          [(7560, 8398, 16), (8476, 8590, 18), (8590, 9190, 19)])
-    menu(10020, 11260, 31, ["Default", "✓ low", "medium", "high", "xhigh"],
+    menu(10020, 11260, 31, ["Default", "✓ low", "medium", "high", "xhigh", "max"],
          [(10040, 10188, 16), (10188, 10882, 17), (10882, 10940, 16), (10940, 11020, 15)])
     menu(12030, 12890, 7, ["✓ build", "plan"], [(12138, 12247, 17), (12247, 12890, 18)])
 
