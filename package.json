@@ -1,6 +1,6 @@
 {
   "name": "opencode-clickable",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Enhance OpenCode's native TUI with mouse interactions, context details, context menus, and click effects.",
   "keywords": [
     "opencode",
