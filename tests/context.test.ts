@@ -41,7 +41,7 @@ function host(limit?: number) {
       session: { get: () => ({ location: "here" }), message: { list: () => [user, answer] } },
       location: { model: { list: () => [
         { ...model, id: "new", limit: { context: 8000 } },
-        { ...model, name: "Reported", limit: { context: limit } },
+        { ...model, name: "Reported", limit: { context: limit, input: 80, output: 25 } },
       ] } },
     },
     ui: { model: { current: () => ({ modelID: "new", providerID: "p" }) } },
@@ -51,6 +51,7 @@ function host(limit?: number) {
 test("the reporting model owns the limit even after selection changes, percentages can exceed 100", () => {
   const result = contextWindow(host(100), "session")
   assert.equal(result?.name, "Reported")
+  assert.equal(result?.limit, 100)
   assert.equal(result?.percent, 101)
   assert.equal(result?.remaining, 0)
   assert.equal(contextWindow(host(), "session"), undefined)
@@ -88,7 +89,7 @@ test("optional RPC scopes reads to the session and ignores late replies after ab
   assert.equal(await pending, undefined)
 })
 
-function tree() {
+function tree(suffix = " · $1.23") {
   let id = 0
   type Node = {
     id: string; plainText: string; num: number; screenX: number; screenY: number
@@ -136,15 +137,15 @@ function tree() {
   prompt.add(body, node(), footer)
   const group = node()
   footer.add(node(), group, node())
-  const status = node(" · 1.2K (15%) · $1.23", 3)
+  const status = node(" · 1.2K (15%)" + suffix, 3)
+  status.width = 64
   group.add(status)
   const renderer = {
-    root, width: 32, height: 4, currentFocusedEditor: editor as typeof editor | undefined,
+    root, width: 64, height: 4, currentFocusedEditor: editor as typeof editor | undefined,
     hitTest: (_: number, y: number) => y === 0 ? heading.num : y === 1 ? tokens.num : y === 2 ? label.num : status.num,
     currentRenderBuffer: {
       withResolvedChars(_: unknown, read: (bytes: Uint8Array, size: object, lengths: Uint8Array) => boolean) {
-        const text = ["Context".padEnd(32), "1,234 tokens".padEnd(32), "15% used".padEnd(32),
-          status.plainText.padEnd(32)].join("")
+        const text = ["Context", "1,234 tokens", "15% used", status.plainText].map(row => row.padEnd(renderer.width)).join("")
         return read(Buffer.from(text), renderer, Uint8Array.from([...text], ch => Buffer.byteLength(ch)))
       },
     },
@@ -252,4 +253,15 @@ test("stacked breakdown apportions whole cells by largest remainder", () => {
     assert.equal(parts.reduce((a, b) => a + b), width)
     assert.ok(Math.max(...parts) - Math.min(...parts) <= 1)
   }
+})
+
+test("2.6 footer keeps the whole usage target as native extras appear and disappear", () => {
+  for (const suffix of ["", " · 99.9% cache", " · $1.23 · $0.12 sub", " · $1.23 · 50% cache · $0.12 sub"]) {
+    const { hit, status } = tree(suffix)
+    for (let x = 0; x < status.plainText.length; x++) {
+      assert.equal(hit(status, x)?.kind, x >= 3 && x <= status.plainText.indexOf(")") ? "context" : undefined)
+    }
+  }
+  const { hit, status } = tree(" · unknown")
+  assert.equal(hit(status, 3), undefined)
 })

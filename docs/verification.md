@@ -6,6 +6,7 @@
 
 | Environment | OpenCode | Evidence |
 | --- | --- | --- |
+| macOS arm64 | 2.5.1, 2.6.0 | [Compatibility review](compatibility-2.6.zh-CN.md) with isolated PTYs and Token Usage 0.5.45. |
 | macOS arm64 | 2.5.0, 2.5.1 | Previously tested by the project |
 | Linux arm64 container | 2.5.0, 2.5.1 | Previously tested by the project |
 | Linux x86_64 PTY | 2.5.0, 2.5.1 | Mouse manager refactor: packaged home, session and glow-disabled session checks passed on both versions. |
@@ -16,7 +17,7 @@
 
 During the review, `opencode plugin add opencode-clickable@latest` installed npm version `0.1.0` in a temporary profile and wrote the package specifier to the global `cli.json`. Separate PTY checks exercised a clean source checkout via file URL and the installed package with `options.clickGlow` set to `false`. Both opened the model picker and context menu. The default checkout showed glow and the configured package suppressed it.
 
-CI targets `ubuntu-latest` and `macos-latest` with both versions. A matrix entry records coverage, not a passing result. In [run 49755241028](https://github.com/chenlongapps/opencode-clickable/actions/runs/49755241028), packaging and three host jobs passed. The macOS 2.5.1 job failed. The local pass does not resolve that failure. See [CI history](https://github.com/chenlongapps/opencode-clickable/actions/workflows/ci.yml) for subsequent runs.
+CI targets `ubuntu-latest` and `macos-latest` with 2.5.0, 2.5.1 and 2.6.0. A matrix entry records coverage, not a passing result. In [run 49755241028](https://github.com/chenlongapps/opencode-clickable/actions/runs/49755241028), packaging and three host jobs passed. The macOS 2.5.1 job failed. The local pass does not resolve that failure. See [CI history](https://github.com/chenlongapps/opencode-clickable/actions/workflows/ci.yml) for subsequent runs.
 
 ### macOS host flake
 
@@ -34,7 +35,7 @@ Follow [Development](../README.md#development). Use the same archive for each ho
 
 - TypeScript checks without emitting files. [Unit tests](../tests) cover frame decoding, gestures, menu behavior, glow and lifecycle handling.
 - [Package validation](../scripts/check-package.mjs) checks the exact archive allowlist, compares file contents, checks dependency and script declarations, then uses Node package self-reference to import `opencode-clickable/tui` outside `node_modules`.
-- [Host tests](../scripts/host.py) install the tarball offline in isolated homes and use a [peer plugin](../scripts/peer/tui.ts) to observe event chaining and restoration. Python and pyte send terminal input and inspect rendered cells on the dark home screen, in a light session, and in the same session with `OPENCODE_CLICKABLE_GLOW=0`. Set `CLICKABLE_SCENARIOS` (`home`, `session`, `glow`) and `CLICKABLE_REPEAT` to rerun a subset. Every scenario uses its own temporary profile and TUI process.
+- [Host tests](../scripts/host.py) install the tarball offline in isolated homes and use a [peer plugin](../scripts/peer/tui.ts) to observe event chaining and restoration. Python and pyte send terminal input and inspect rendered cells on the dark home screen, in a light session, and in the same session with `OPENCODE_CLICKABLE_GLOW=0`. Set `CLICKABLE_SCENARIOS` (`home`, `session`, `glow`, or `solo` for a session without the peer or Token Usage) and `CLICKABLE_REPEAT` to rerun a subset. Every scenario uses its own temporary profile and TUI process.
 - Positive checks wait for UI state instead of sleeping. Negative checks wait, bounded, for the label to leave and then observe a quiet window, so a menu or popover that mounts late cannot pass by accident. Pixel snapshots converge through a bounded `settle` wait. The peer plugin answers a `=` probe with the live renderer selection, so tests can verify a selection before relying on it.
 - Coverage includes pickers, recent models, variants, custom agents, tab menus, missed releases, drag selection, wide and truncated labels, route changes, resizing, overlapping glows and cleanup. A visible copy action cannot establish that a system clipboard received data.
 - CI uses Node 26, Python 3.13 and pyte 0.8.2. It packs once, records SHA-256 and retains the artifact for seven days. Host jobs expose digest verification, dependency installation, OpenCode installation, version verification and the suite as separate steps. Only pip and npm downloads retry (three attempts, 5 s and 10 s backoff); assertions, type checks and digests never retry. Set `CLICKABLE_DIAGNOSTICS` to a directory to write a failure report with the frame, recent inputs, peer events, window size, platform, host version and scenario. CI uploads that directory as an artifact when a host job fails.
@@ -47,7 +48,7 @@ The default host test omits Token Usage. To repeat the combined check, set `TOKE
 
 ### Limits and manual checks
 
-Only stable 2.5.x hosts with mouse input enabled pass the version gate. Earlier versions were not tested. Other release lines and prereleases stay inactive. Repeat the suite for new patches because private host interfaces and prompt layout can change.
+Only stable 2.5.x and 2.6.x hosts with mouse input enabled pass the version gate. Earlier versions were not tested. Other release lines and prereleases stay inactive. Repeat the suite for new patches because private host interfaces and prompt layout can change.
 
 A PTY bypasses terminal application preferences. For each real terminal, record OS, architecture, OpenCode and terminal versions, any multiplexer and mouse settings. Check both themes, both buttons, text dragging, menu scrolling, dismissal and clipboard delivery. Check glow over the prompt, blank space and dialogs, then disable it and repeat label clicks.
 

@@ -40,7 +40,7 @@ export function isPainted(c: Context, n: Label, x: number, y: number) {
 }
 
 export function subscribe(c: Context, receive: Listener, cancel: () => void, unload: () => void) {
-  // Verified 2.5.0–1. Permit stable patches only with matching capabilities.
+  // Verified 2.5.0, 2.5.1 and 2.6.0. Permit stable patches only with matching capabilities.
   if (!supportsMouse(c)) return
   const r = c.renderer
   const root = r.root as unknown as Root
@@ -221,11 +221,11 @@ function sidebar(n: Node): ContextAnchor | undefined {
   }
 }
 
-// The native status text may include a separator and cost. The usage amount and
+// The native status text may include a separator, cost, cache and subagent stats. The usage amount and
 // percentage, including interior spaces, are actionable; separators are not.
 function footer(c: Context, n: Node): ContextAnchor | undefined {
   const value = text(n)
-  const match = /^(?: · )?(\d+(?:\.\d[KM])? \((\d+%)\))(?: · \$[\d,]+\.\d\d)?$/.exec(value)
+  const match = /^(?: · )?(\d+(?:\.\d[KM])? \((\d+%)\))(?: · \$[\d,]+\.\d\d)?(?: · \d+(?:\.\d)?% cache)?(?: · \$[\d,]+\.\d\d sub)?$/.exec(value)
   if (!match) return
   const usage = match[1]
   const percent = match[2]

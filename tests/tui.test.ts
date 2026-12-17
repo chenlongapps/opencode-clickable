@@ -122,7 +122,7 @@ test("unsupported hosts keep their original mouse listener", () => {
 })
 
 test("patch releases still need the same capabilities", () => {
-  for (const version of ["2.5.0", "2.5.99"]) {
+  for (const version of ["2.5.0", "2.5.99", "2.6.0", "2.6.1"]) {
     const h = host(version)
     const dispose = plugin.setup(h.context)
     h.send("down", 8)
@@ -131,7 +131,7 @@ test("patch releases still need the same capabilities", () => {
     dispose?.()
     assert.equal(h.listeners.size, 0)
   }
-  for (const version of ["2.5.1-beta", "2.6.0", "3.0.0", "unknown"]) {
+  for (const version of ["2.5.1-beta", "2.6.0-beta", "2.7.0", "3.0.0", "unknown"]) {
     assert.equal(plugin.setup(host(version).context), undefined)
   }
   for (const missing of [{ useMouse: false }, { hitTest: null }, { currentRenderBuffer: {} }]) {

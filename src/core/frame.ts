@@ -29,7 +29,7 @@ export function painted(bytes: Uint8Array, width: number, height: number, length
   if (offset > bytes.length || hit === end) return false
   const text = decoder.decode(bytes.subarray(begin, offset))
   const cell = decoder.decode(bytes.subarray(hit, end))
-  if (text.trimEnd() !== n.plainText?.trimEnd() || cell === "·") return false
+  if (text.trimEnd() !== n.plainText?.trimEnd() || text.trim() === "·") return false
   if (cell.trim()) return true
   // Native cell offsets keep wide and combined glyphs intact on both sides.
   return !!decoder.decode(bytes.subarray(begin, hit)).trim() &&

@@ -67,7 +67,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest]
-        version: ['2.5.0', '2.5.1']
+        version: ['2.5.0', '2.5.1', '2.6.0']
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:

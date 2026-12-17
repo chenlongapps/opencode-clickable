@@ -20,7 +20,7 @@
 
 ### 安装
 
-需要 **OpenCode 2.5.x 稳定版（最低 2.5.0）**，并启用鼠标输入。终端须能转发鼠标事件。
+需要 **OpenCode 2.5.x 或 2.6.x 稳定版**，并启用鼠标输入。终端须能转发鼠标事件。
 
 ```bash
 opencode plugin add opencode-clickable@latest
@@ -61,7 +61,7 @@ opencode plugin add opencode-clickable@latest
 
 左键点击原生底部状态中的 Token 用量、数字或 `%`，或点击侧栏 Context 区块的任意一行。分隔符与费用不参与命中。气泡优先显示在底部入口上方或侧栏入口左侧。再次点击同一区块、按 Esc、开始输入或点击外部即可关闭。外部点击仍会触发原有操作。小窗口中可在气泡内滚动。
 
-**Context Details** 显示上下文使用占比、已用 Token 数和容量上限，并用进度条呈现使用情况。用量来自最近一条有效的助手消息，包含推理及缓存读写。切换模型后，在新模型报告用量前仍显示上一条报告。OpenCode 隐藏占比时，插件不会另加入口。
+**Context Details** 显示上下文使用占比、已用 Token 数和容量上限，并用进度条呈现使用情况。用量来自最近一条有效的助手消息，包含推理及缓存读写。切换模型后，在新模型报告用量前仍显示上一条报告。容量上限取自宿主运行时模型目录中对应模型的上下文窗口。自动压缩阈值单独计算。原生缓存命中率和子 Agent 费用不属于气泡点击区域。OpenCode 隐藏占比时，插件不会另加入口。
 
 同时安装 [opencode-token-usage](https://github.com/chenlongapps/opencode-token-usage) 后，气泡会尝试从 OpenCode 服务端读取最近一次请求的来源估算。**Breakdown · Estimated** 以六类估算值之和为分母，独立计算各类占比。堆叠条和图例使用相同的实心色块，黑白主题下用不同灰度区分各类来源。快照缺失、过期或模型不匹配时，自动隐藏该部分。Clickable 不注册请求捕获 Hook。
 
@@ -100,14 +100,14 @@ OPENCODE_CLICKABLE_GLOW=0 opencode
 
 ### 兼容性
 
-- 已在 macOS arm64 和 Linux arm64 容器中验证 OpenCode **2.5.0 和 2.5.1**。其他 2.5.x 稳定版须通过宿主能力和布局检查。其他版本系列及预发布版不会启用插件。
-- 上下文气泡已在 macOS arm64 的 2.5.1 上验证，需要原生底部或侧栏布局，以及宿主的 OpenTUI 和 Solid 支持。
+- 已在 macOS arm64 和 Linux arm64 容器中验证 OpenCode **2.5.0 和 2.5.1**。另在 macOS arm64 上验证了 **2.6.0** 与 OpenTUI 0.9.18。两个系列的其他稳定补丁版须通过宿主能力和布局检查。其他版本系列及预发布版不会启用插件。
+- 上下文气泡已在 macOS arm64 的 2.5.1 和 2.6.0 上验证，需要原生底部或侧栏布局，以及宿主的 OpenTUI 和 Solid 支持。
 - 终端须转发按下和松开事件。视设置而定，VS Code 集成终端和 iTerm2 可能拦截右键并显示自己的菜单。两者均未单独验证。
 - 私有 API 变化可能导致标签、部分菜单操作或柔光失效。其他平台和终端组合尚未验证。
 
 ### 开发
 
-准备 Node.js 26.4+、npm、Python 3.11+ 和 OpenCode 2.5.x 可执行文件。在仓库根目录运行以下命令。
+准备 Node.js 26.4+、npm、Python 3.11+ 和 OpenCode 2.5.x 或 2.6.x 可执行文件。在仓库根目录运行以下命令。
 
 ```bash
 npm ci --ignore-scripts

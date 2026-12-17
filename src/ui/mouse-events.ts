@@ -13,7 +13,7 @@ type Press = (x: number, y: number, button: number) => void
 type Subscription = { press: Press; reset: () => void }
 
 export function supportsMouse(c: Plugin.Context) {
-  return /^2\.5\.(0|[1-9]\d*)$/.test(c.app?.version ?? "") && c.renderer?.useMouse === true
+  return /^2\.[56]\.(0|[1-9]\d*)$/.test(c.app?.version ?? "") && c.renderer?.useMouse === true
 }
 
 // Shared across module reloads, but weakly keyed by the actual renderer.

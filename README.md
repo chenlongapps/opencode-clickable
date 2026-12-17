@@ -20,7 +20,7 @@
 
 ### Installation
 
-Requires **stable OpenCode 2.5.x (2.5.0+)** with mouse input enabled and a terminal that forwards mouse events.
+Requires **stable OpenCode 2.5.x or 2.6.x** with mouse input enabled and a terminal that forwards mouse events.
 
 ```bash
 opencode plugin add opencode-clickable@latest
@@ -61,7 +61,7 @@ Hover and left-click to select. Scroll long menus with the wheel. Click outside,
 
 Click the token amount, digits or `%` in the native footer status, or any line of the Context block in the sidebar. Separators and cost stay inactive. The popover opens above the footer or beside the sidebar. Click the same block again, press Esc, type or click outside to close it. Outside clicks still reach their targets. Scroll inside the popover to see more on small screens.
 
-**Context Details** shows the percentage used, token count and context limit with a usage bar. It follows the latest eligible assistant report, including reasoning and cache reads and writes. Switching models leaves the previous report in place until the new model reports usage. If OpenCode hides the percentage, the plugin adds no substitute.
+**Context Details** shows the percentage used, token count and context limit with a usage bar. It follows the latest eligible assistant report, including reasoning and cache reads and writes. Switching models leaves the previous report in place until the new model reports usage. The limit comes from the reporting model’s runtime catalog entry. The automatic compaction threshold is separate. Native cache and subagent cost labels stay outside the click target. If OpenCode hides the percentage, the plugin adds no substitute.
 
 With [opencode-token-usage](https://github.com/chenlongapps/opencode-token-usage) installed, the popover also asks the OpenCode server for the latest request estimate. **Breakdown · Estimated** uses the six estimated counts as its own total. The stacked bar and legend share solid theme colors, using distinct shades on monochrome themes. Missing, stale or mismatched snapshots hide this section. Clickable registers no capture hook.
 
@@ -100,14 +100,14 @@ For a persistent setting, add `export OPENCODE_CLICKABLE_GLOW=0` to your shell p
 
 ### Compatibility
 
-- Tested with OpenCode **2.5.0 and 2.5.1** on macOS arm64 and Linux arm64 (container). Other stable 2.5.x patches depend on host capabilities and layout. Other release lines and prereleases stay inactive.
-- The popover was tested on macOS arm64 with 2.5.1. It requires the native footer or sidebar layout and host support for OpenTUI and Solid.
+- Tested with OpenCode **2.5.0 and 2.5.1** on macOS arm64 and Linux arm64 (container). OpenCode **2.6.0** was tested on macOS arm64 with OpenTUI 0.9.18. Other stable patches in these two series depend on host capabilities and layout. Other release lines and prereleases stay inactive.
+- The popover was tested on macOS arm64 with 2.5.1 and 2.6.0. It requires the native footer or sidebar layout and host support for OpenTUI and Solid.
 - Both press and release must reach OpenCode. The VS Code integrated terminal and iTerm2 may intercept right clicks for their own menus, depending on settings. Neither has been verified here.
 - Private API changes may disable labels, individual menu actions or glow. Other platforms and terminal combinations remain unverified.
 
 ### Development
 
-Use Node.js 26.4+, npm, Python 3.11+ and an OpenCode 2.5.x binary. Run from the checkout.
+Use Node.js 26.4+, npm, Python 3.11+ and an OpenCode 2.5.x or 2.6.x binary. Run from the checkout.
 
 ```bash
 npm ci --ignore-scripts

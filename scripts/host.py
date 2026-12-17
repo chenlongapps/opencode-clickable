@@ -34,7 +34,7 @@ provider = {
 }
 
 
-def exercise(work, session, glow_disabled=False, tag=""):
+def exercise(work, session, glow_disabled=False, tag="", solo=False):
     started = time.monotonic()
     recent = []
     env = {"PATH": os.environ["PATH"], "TERM": "xterm-256color", "COLORTERM": "truecolor", "LANG": "C.UTF-8",
@@ -57,10 +57,11 @@ def exercise(work, session, glow_disabled=False, tag=""):
     shutil.copytree(Path(__file__).parent / "peer", local / "peer")
     plugins = work / ".opencode/plugins"
     plugins.mkdir(parents=True)
-    (plugins / "a-peer").symlink_to("../local/peer")
+    if not solo:
+        (plugins / "a-peer").symlink_to("../local/peer")
     (plugins / "opencode-clickable").symlink_to("../local/node_modules/opencode-clickable")
     usage = os.environ.get("TOKEN_USAGE_DIR")
-    if usage and session:
+    if usage and session and not solo:
         (plugins / "token-usage").symlink_to(Path(usage).resolve())
     theme = {"mode": "light" if session else "dark"}
     if session and os.environ.get("CLICKABLE_TEST_THEME"):
@@ -79,7 +80,7 @@ def exercise(work, session, glow_disabled=False, tag=""):
         env["SECOND_SESSION"] = json.loads(other)["data"]["id"]
         env["FIRST_SESSION"] = json.loads(result)["data"]["id"]
         args.extend(["--session", env["FIRST_SESSION"]])
-    screen = pyte.Screen(120, 36)
+    screen = pyte.Screen(120, 40)
     stream = pyte.ByteStream(screen)
     pid, fd = pty.fork()
     if not pid:
@@ -197,7 +198,6 @@ def exercise(work, session, glow_disabled=False, tag=""):
         tick()
 
     def diagnose():
-        scenario = ("session" if session else "home") + ("+glow-disabled" if glow_disabled else "")
         records = [f"scenario: {scenario}{' ' + tag if tag else ''}",
                    f"platform: {sys.platform} {platform_info.machine()} python {platform_info.python_version()}",
                    f"host: {version}",
@@ -231,7 +231,7 @@ def exercise(work, session, glow_disabled=False, tag=""):
             return
         path = Path(directory)
         path.mkdir(parents=True, exist_ok=True)
-        name = ("session" if session else "home") + ("-glow-disabled" if glow_disabled else "")
+        name = scenario.replace("+", "-")
         (path / f"host-{name}{'-' + tag if tag else ''}-{int(time.time())}.txt").write_text(text + "\n")
 
     # Two spaces distinguish the popover from the sidebar, even as estimates load.
@@ -307,12 +307,35 @@ def exercise(work, session, glow_disabled=False, tag=""):
             assert (cell.data, cell.fg, cell.bg) == (initial.data, initial.fg, initial.bg)
 
     log = work / "events"
-    scenario = ("session" if session else "home") + ("+glow-disabled" if glow_disabled else "")
+    scenario = ("solo" if solo else "session" if session else "home") + ("+glow-disabled" if glow_disabled else "")
     print(f"scenario {scenario}{' ' + tag if tag else ''}: start", flush=True)
     try:
-        resize(120, 36)
+        resize(120, 40)
         expect("Build ·", 25)
         expect(model)
+        if solo:
+            glow((4, 4))
+            click(pos(" Model"))
+            expect("Search models")
+            key(b"\x1b")
+            absent("Search models")
+            click(pos("Build"))
+            expect("Plan ·")
+            click(pos("Plan"), 2)
+            expect("✓ plan")
+            key(b"\x1b")
+            absent("✓ plan")
+            key(b"hello")
+            tick(.2)
+            key(b"\r")
+            expect("1.2K (15%)", 15)
+            click(pos("15%)"))
+            expect(initial_usage)
+            click(pos("模"))
+            expect("Search models")
+            absent(initial_usage)
+            print(f"scenario solo: passed in {time.monotonic() - started:.1f}s", flush=True)
+            return
         if session:
             expect("Fixture session")
             tab_y = next(i for i, line in enumerate(screen.display) if "Fixture session" in line)
@@ -473,7 +496,7 @@ def exercise(work, session, glow_disabled=False, tag=""):
         key(b"\x1b")
         tick()
         mouse(point)
-        resize(80, 28)
+        resize(80, 24)
         mouse(pos("模"), up=True)
         tick()
         absent("Search models")
@@ -504,7 +527,7 @@ def exercise(work, session, glow_disabled=False, tag=""):
         expect("Search models")
         key(b"\x1b")
         tick()
-        resize(120, 36)
+        resize(120, 40)
         if session:
             mouse(pos("Build"))
             key(b"~")
@@ -526,6 +549,10 @@ def exercise(work, session, glow_disabled=False, tag=""):
             key(b"\r")
             expect("1.2K (15%)", 15)
             tick()
+            if "2.6." in version:
+                expect("50% cache")
+                click(pos("50% cache"))
+                absent(initial_usage)
             start = pos("1.2K")
             click(start)
             expect(initial_usage)
@@ -615,10 +642,14 @@ def exercise(work, session, glow_disabled=False, tag=""):
             expect(initial_usage)
             key(b"\x1b")
             tick()
-            resize(170, 38)
+            resize(180, 50)
             expect("15% used")
             if usage:
                 expect("Token Usage")
+            if "2.6." in version:
+                expect("50% cached")
+                click(pos("50% cached"))
+                absent(initial_usage)
             # The optional Token Usage section has its own Context label.
             # Click the native heading, aligned two rows above its percentage.
             context_x, used_y = pos("15% used")
@@ -643,9 +674,9 @@ def exercise(work, session, glow_disabled=False, tag=""):
             assert pos(initial_usage)[1] < footer[1] and frame().count(initial_usage) == 1
             click(side)
             assert pos(initial_usage) == summary_pos
-            resize(120, 36)
+            resize(120, 40)
             absent(initial_usage)
-            resize(170, 38)
+            resize(180, 50)
             click(pos("15% used"))
             expect(initial_usage)
             key(b"~")
@@ -655,9 +686,9 @@ def exercise(work, session, glow_disabled=False, tag=""):
             key(b"~")
             expect("Fixture session")
             tick()
-            resize(120, 36)
+            resize(120, 40)
             absent("15% used")
-            resize(170, 38)
+            resize(180, 50)
             expect("15% used")
             key(b"clickable_stream_fixture_742")
             tick(.2)
@@ -672,7 +703,7 @@ def exercise(work, session, glow_disabled=False, tag=""):
             key(b"\x1b")
             tick()
             absent(updated_usage)
-            resize(120, 36)
+            resize(120, 40)
             key(b"@")
             tick()
             click(pos("28%)"))
@@ -724,7 +755,8 @@ class Fixture(BaseHTTPRequestHandler):
                 time.sleep(2)
             data = {"id":"chatcmpl-test","object":"chat.completion.chunk","model":"fixture",
                     "choices":[{"index":0,"delta":delta,"finish_reason":finish}],
-                    "usage":{"prompt_tokens":tokens,"completion_tokens":34,"total_tokens":tokens + 34}}
+                    "usage":{"prompt_tokens":tokens,"prompt_tokens_details":{"cached_tokens":600},
+                             "completion_tokens":34,"total_tokens":tokens + 34}}
             self.wfile.write(("data: "+json.dumps(data)+"\n\n").encode())
         self.wfile.write(b"data: [DONE]\n\n")
 
@@ -733,6 +765,7 @@ threading.Thread(target=server.serve_forever, daemon=True).start()
 provider["options"]["baseURL"] = f"http://127.0.0.1:{server.server_port}/v1"
 
 scenarios = {
+    "solo": {"session": True, "solo": True},
     "home": {"session": False},
     "session": {"session": True},
     "glow": {"session": True, "glow_disabled": True},
