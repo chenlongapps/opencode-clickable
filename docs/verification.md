@@ -9,7 +9,10 @@
 | macOS arm64 | 2.5.0, 2.5.1 | Previously tested by the project |
 | Linux arm64 container | 2.5.0, 2.5.1 | Previously tested by the project |
 | Linux x86_64 PTY | 2.5.0, 2.5.1 | Mouse manager refactor: packaged home, session and glow-disabled session checks passed on both versions. |
-| macOS arm64 | 2.5.1 | Local documentation review on 2026-12-16. Package checks and the home and session PTY suite passed. |
+| macOS arm64 | 2.5.0, 2.5.1 | Local documentation review on 2026-12-16. Package checks and the home and session PTY suite passed. |
+| macOS arm64 | 2.5.1 | Host stability fix: full suite passed and the glow-disabled scenario passed 10 consecutive runs on 2026-12-17. |
+| macOS arm64 | 2.5.0 | Host stability fix: full suite passed locally from the published `@opencode/cli-darwin-arm64@2.5.0` package. |
+| ubuntu-latest, macos-latest | 2.5.0, 2.5.1 | Host stability fix: [run 49976921491](https://github.com/chenlongapps/opencode-clickable/actions/runs/49976921491) passed packaging and all four host jobs. |
 
 During the review, `opencode plugin add opencode-clickable@latest` installed npm version `0.1.0` in a temporary profile and wrote the package specifier to the global `cli.json`. Separate PTY checks exercised a clean source checkout via file URL and the installed package with `options.clickGlow` set to `false`. Both opened the model picker and context menu. The default checkout showed glow and the configured package suppressed it.
 
@@ -21,7 +24,9 @@ Runs [49971250101](https://github.com/chenlongapps/opencode-clickable/actions/ru
 
 The menu rule is: a right click is ignored while the renderer reports selected text, because the menu checks `getSelectedText()`; a selection without text still opens the menu. The suite created its selection with a press and release on the label, which produces a one-cell selection whose text depends on the platform and on the exact cell hit. On those runs the selection carried no text, so the plugin opened the menu correctly and the assertion was wrong. The failure reproduces locally by starting the same press on a blank padding cell.
 
-The suite now drags forward across the label, confirms through the peer probe that the live selection carries text, and only then asserts suppression over a quiet window. Negative assertions for menus and popovers wait for the label to leave and then require it to stay away; pixel comparisons converge with a bounded wait. No assertion was relaxed: the context menu is still required to stay closed while text is selected and to open when nothing is selected.
+The suite now drags forward across the label, confirms through the peer probe that the live selection carries text, and only then asserts suppression over a quiet window. Negative assertions for menus and popovers wait for the label to leave and then require it to stay away; pixel comparisons converge with a bounded wait. No assertion was relaxed: the context menu is still required to stay closed while text is selected and to open when nothing is selected. Disabling the selection check in the plugin makes the suite fail at the suppressed-menu assertion, so the stronger test still detects that regression.
+
+After the change, the packaged archive passed the full suite on macOS arm64 with 2.5.1 and with a locally installed 2.5.0. The glow-disabled scenario, the one that failed on runners, passed 10 consecutive runs on 2.5.1. Linux coverage in this change comes from the CI matrix only.
 
 ### Reproduce the checks
 
