@@ -70,10 +70,6 @@ jobs:
         version: ['2.5.0', '2.5.1']
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
-    env:
-      VERSION: ${{ matrix.version }}
-      DIGEST: ${{ needs.package.outputs.digest }}
-      HOST_PREFIX: ${{ runner.temp }}/host
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -88,6 +84,8 @@ jobs:
         with:
           name: package
       - name: Verify package digest
+        env:
+          DIGEST: ${{ needs.package.outputs.digest }}
         run: test "$(shasum -a 256 ./*.tgz | cut -d' ' -f1)" = "$DIGEST"
       - name: Install host test dependencies
         run: |
@@ -106,6 +104,8 @@ jobs:
           }
           retry python3 -m pip install --disable-pip-version-check pyte==0.8.2
       - name: Install OpenCode
+        env:
+          VERSION: ${{ matrix.version }}
         run: |
           retry() {
             local attempt=1 max=3 delay=5
@@ -121,11 +121,13 @@ jobs:
             done
           }
           platform=$(node -p 'process.platform + "-" + process.arch')
-          retry npm install --prefix "$HOST_PREFIX" --ignore-scripts --no-fund --no-audit "@opencode/cli-$platform@$VERSION"
+          retry npm install --prefix "$RUNNER_TEMP/host" --ignore-scripts --no-fund --no-audit "@opencode/cli-$platform@$VERSION"
       - name: Verify OpenCode version
+        env:
+          VERSION: ${{ matrix.version }}
         run: |
           platform=$(node -p 'process.platform + "-" + process.arch')
-          bin="$HOST_PREFIX/node_modules/@opencode/cli-$platform/bin/opencode"
+          bin="$RUNNER_TEMP/host/node_modules/@opencode/cli-$platform/bin/opencode"
           test "$("$bin" --version)" = "opencode v$VERSION"
           echo "OPENCODE_BIN=$bin" >> "$GITHUB_ENV"
       - name: Run host integration tests
