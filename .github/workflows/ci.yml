@@ -27,10 +27,28 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 26
-      - run: npm ci --ignore-scripts
-      - run: npm run check
-      - run: npm test
-      - id: pack
+      - name: Install dependencies
+        run: |
+          retry() {
+            local attempt=1 max=3 delay=5
+            until "$@"; do
+              if (( attempt >= max )); then
+                echo "::error::$* failed after $attempt attempts" >&2
+                return 1
+              fi
+              echo "::warning::$* failed (attempt $attempt/$max); retrying in ${delay}s" >&2
+              sleep "$delay"
+              attempt=$((attempt + 1))
+              delay=$((delay * 2))
+            done
+          }
+          retry npm ci --ignore-scripts
+      - name: Type check
+        run: npm run check
+      - name: Unit tests
+        run: npm test
+      - name: Pack and verify package
+        id: pack
         run: |
           npm pack --ignore-scripts
           npm run check:package -- ./*.tgz
@@ -52,6 +70,10 @@ jobs:
         version: ['2.5.0', '2.5.1']
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
+    env:
+      VERSION: ${{ matrix.version }}
+      DIGEST: ${{ needs.package.outputs.digest }}
+      HOST_PREFIX: ${{ runner.temp }}/host
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -65,14 +87,56 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: package
-      - env:
-          VERSION: ${{ matrix.version }}
-          DIGEST: ${{ needs.package.outputs.digest }}
+      - name: Verify package digest
+        run: test "$(shasum -a 256 ./*.tgz | cut -d' ' -f1)" = "$DIGEST"
+      - name: Install host test dependencies
         run: |
-          test "$(shasum -a 256 ./*.tgz | cut -d' ' -f1)" = "$DIGEST"
-          python3 -m pip install pyte==0.8.2
+          retry() {
+            local attempt=1 max=3 delay=5
+            until "$@"; do
+              if (( attempt >= max )); then
+                echo "::error::$* failed after $attempt attempts" >&2
+                return 1
+              fi
+              echo "::warning::$* failed (attempt $attempt/$max); retrying in ${delay}s" >&2
+              sleep "$delay"
+              attempt=$((attempt + 1))
+              delay=$((delay * 2))
+            done
+          }
+          retry python3 -m pip install --disable-pip-version-check pyte==0.8.2
+      - name: Install OpenCode
+        run: |
+          retry() {
+            local attempt=1 max=3 delay=5
+            until "$@"; do
+              if (( attempt >= max )); then
+                echo "::error::$* failed after $attempt attempts" >&2
+                return 1
+              fi
+              echo "::warning::$* failed (attempt $attempt/$max); retrying in ${delay}s" >&2
+              sleep "$delay"
+              attempt=$((attempt + 1))
+              delay=$((delay * 2))
+            done
+          }
           platform=$(node -p 'process.platform + "-" + process.arch')
-          npm install --prefix "$RUNNER_TEMP/host" --ignore-scripts "@opencode/cli-$platform@$VERSION"
-          export OPENCODE_BIN="$RUNNER_TEMP/host/node_modules/@opencode/cli-$platform/bin/opencode"
-          test "$("$OPENCODE_BIN" --version)" = "opencode v$VERSION"
-          npm run test:host -- ./*.tgz
+          retry npm install --prefix "$HOST_PREFIX" --ignore-scripts --no-fund --no-audit "@opencode/cli-$platform@$VERSION"
+      - name: Verify OpenCode version
+        run: |
+          platform=$(node -p 'process.platform + "-" + process.arch')
+          bin="$HOST_PREFIX/node_modules/@opencode/cli-$platform/bin/opencode"
+          test "$("$bin" --version)" = "opencode v$VERSION"
+          echo "OPENCODE_BIN=$bin" >> "$GITHUB_ENV"
+      - name: Run host integration tests
+        env:
+          CLICKABLE_DIAGNOSTICS: ${{ runner.temp }}/diagnostics
+        run: npm run test:host -- ./*.tgz
+      - name: Upload host diagnostics
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: host-diagnostics-${{ matrix.os }}-${{ matrix.version }}
+          path: ${{ runner.temp }}/diagnostics
+          if-no-files-found: ignore
+          retention-days: 7

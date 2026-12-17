@@ -15,15 +15,24 @@ During the review, `opencode plugin add opencode-clickable@latest` installed npm
 
 CI targets `ubuntu-latest` and `macos-latest` with both versions. A matrix entry records coverage, not a passing result. In [run 49755241028](https://github.com/chenlongapps/opencode-clickable/actions/runs/49755241028), packaging and three host jobs passed. The macOS 2.5.1 job failed. The local pass does not resolve that failure. See [CI history](https://github.com/chenlongapps/opencode-clickable/actions/workflows/ci.yml) for subsequent runs.
 
+### macOS host flake
+
+Runs [49971250101](https://github.com/chenlongapps/opencode-clickable/actions/runs/49971250101), [49971425592](https://github.com/chenlongapps/opencode-clickable/actions/runs/49971425592) and [49971432898](https://github.com/chenlongapps/opencode-clickable/actions/runs/49971432898) failed only on macOS, in the glow-disabled scenario, at the right-click assertion after a drag over the model label. The frame showed the model context menu.
+
+The menu rule is: a right click is ignored while the renderer reports selected text, because the menu checks `getSelectedText()`; a selection without text still opens the menu. The suite created its selection with a press and release on the label, which produces a one-cell selection whose text depends on the platform and on the exact cell hit. On those runs the selection carried no text, so the plugin opened the menu correctly and the assertion was wrong. The failure reproduces locally by starting the same press on a blank padding cell.
+
+The suite now drags forward across the label, confirms through the peer probe that the live selection carries text, and only then asserts suppression over a quiet window. Negative assertions for menus and popovers wait for the label to leave and then require it to stay away; pixel comparisons converge with a bounded wait. No assertion was relaxed: the context menu is still required to stay closed while text is selected and to open when nothing is selected.
+
 ### Reproduce the checks
 
 Follow [Development](../README.md#development). Use the same archive for each host and change `OPENCODE_BIN` to the absolute path of each binary. The PTY suite needs a POSIX environment, symlinks and permission to start a local standalone server.
 
 - TypeScript checks without emitting files. [Unit tests](../tests) cover frame decoding, gestures, menu behavior, glow and lifecycle handling.
 - [Package validation](../scripts/check-package.mjs) checks the exact archive allowlist, compares file contents, checks dependency and script declarations, then uses Node package self-reference to import `opencode-clickable/tui` outside `node_modules`.
-- [Host tests](../scripts/host.py) install the tarball offline in isolated homes and use a [peer plugin](../scripts/peer/tui.ts) to observe event chaining and restoration. Python and pyte send terminal input and inspect rendered cells on the dark home screen and in a light session. A second session repeat runs with `OPENCODE_CLICKABLE_GLOW=0`.
+- [Host tests](../scripts/host.py) install the tarball offline in isolated homes and use a [peer plugin](../scripts/peer/tui.ts) to observe event chaining and restoration. Python and pyte send terminal input and inspect rendered cells on the dark home screen, in a light session, and in the same session with `OPENCODE_CLICKABLE_GLOW=0`. Set `CLICKABLE_SCENARIOS` (`home`, `session`, `glow`) and `CLICKABLE_REPEAT` to rerun a subset. Every scenario uses its own temporary profile and TUI process.
+- Positive checks wait for UI state instead of sleeping. Negative checks wait, bounded, for the label to leave and then observe a quiet window, so a menu or popover that mounts late cannot pass by accident. Pixel snapshots converge through a bounded `settle` wait. The peer plugin answers a `=` probe with the live renderer selection, so tests can verify a selection before relying on it.
 - Coverage includes pickers, recent models, variants, custom agents, tab menus, missed releases, drag selection, wide and truncated labels, route changes, resizing, overlapping glows and cleanup. A visible copy action cannot establish that a system clipboard received data.
-- CI uses Node 26, Python 3.13 and pyte 0.8.2. It packs once, records SHA-256 and retains the artifact for seven days. Each host job checks the digest and binary version before running the suite.
+- CI uses Node 26, Python 3.13 and pyte 0.8.2. It packs once, records SHA-256 and retains the artifact for seven days. Host jobs expose digest verification, dependency installation, OpenCode installation, version verification and the suite as separate steps. Only pip and npm downloads retry (three attempts, 5 s and 10 s backoff); assertions, type checks and digests never retry. Set `CLICKABLE_DIAGNOSTICS` to a directory to write a failure report with the frame, recent inputs, peer events, window size, platform, host version and scenario. CI uploads that directory as an artifact when a host job fails.
 
 ### Context Details
 
