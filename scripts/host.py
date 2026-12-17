@@ -3,6 +3,7 @@ import fcntl
 import json
 import os
 from pathlib import Path
+import platform as platform_info
 import pty
 import select
 import shutil
@@ -33,7 +34,9 @@ provider = {
 }
 
 
-def exercise(work, session, glow_disabled=False):
+def exercise(work, session, glow_disabled=False, tag=""):
+    started = time.monotonic()
+    recent = []
     env = {"PATH": os.environ["PATH"], "TERM": "xterm-256color", "COLORTERM": "truecolor", "LANG": "C.UTF-8",
            "OPENCODE_DISABLE_AUTOUPDATE": "true", "OPENCODE_DISABLE_MODELS_FETCH": "true"}
     for name in ("HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME", "TMPDIR"):
@@ -105,6 +108,29 @@ def exercise(work, session, glow_disabled=False):
             assert time.monotonic() < end, label
             tick(.1)
 
+    def absent(label, timeout=2, stable=.3):
+        """Wait until label leaves the frame, then require a quiet window.
+
+        Negative assertions describe settled UI, but menus and popovers mount
+        asynchronously. Waiting for absence and then observing a stable window
+        catches both late and immediately-reappearing frames.
+        """
+        end = time.monotonic() + timeout
+        while label in frame():
+            assert time.monotonic() < end, f"{label!r} did not disappear"
+            tick(.05)
+        end = time.monotonic() + stable
+        while time.monotonic() < end:
+            tick(.05)
+            assert label not in frame(), f"{label!r} reappeared"
+
+    def settle(read, expected, timeout=2):
+        """Wait, bounded, for a rendered snapshot to converge."""
+        end = time.monotonic() + timeout
+        while read() != expected:
+            assert time.monotonic() < end, "rendered state did not settle"
+            tick(.05)
+
     def pos(label):
         for y in reversed(range(screen.lines)):
             line = ""
@@ -115,16 +141,38 @@ def exercise(work, session, glow_disabled=False):
         raise AssertionError(label)
 
     def key(data):
+        recent.append((f"{time.monotonic() - started:7.3f}", "key", repr(data)))
+        del recent[:-120]
         os.write(fd, data)
 
     def mouse(point, button=0, up=False):
         x, y = point
-        key(f"\x1b[<{button};{x};{y}{'m' if up else 'M'}".encode())
+        recent.append((f"{time.monotonic() - started:7.3f}", "mouse",
+                       f"{'up' if up else 'down'} button={button} at={x},{y}"))
+        del recent[:-120]
+        os.write(fd, f"\x1b[<{button};{x};{y}{'m' if up else 'M'}".encode())
 
     def click(point, button=0):
         mouse(point, button)
         mouse(point, button, True)
         tick()
+
+    def selection(timeout=3):
+        """Ask the peer plugin what the renderer currently selects.
+
+        The probe is an input handler shortcut, so it observes the live state
+        without moving the pointer, sending a mouse event or typing a glyph.
+        """
+        offset = len(log.read_text()) if log.exists() else 0
+        key(b"=")
+        end = time.monotonic() + timeout
+        while True:
+            text = log.read_text() if log.exists() else ""
+            for line in text[offset:].splitlines():
+                if line.startswith("selection "):
+                    return json.loads(line[len("selection "):])
+            assert time.monotonic() < end, "selection probe timed out"
+            tick(.05)
 
     def glow(point, enabled=None, button=0):
         if enabled is None:
@@ -147,6 +195,44 @@ def exercise(work, session, glow_disabled=False):
         assert cell().bg == before.bg, (point, before, cell())
         assert (len(colors) > 1) == enabled, (point, colors)
         tick()
+
+    def diagnose():
+        scenario = ("session" if session else "home") + ("+glow-disabled" if glow_disabled else "")
+        records = [f"scenario: {scenario}{' ' + tag if tag else ''}",
+                   f"platform: {sys.platform} {platform_info.machine()} python {platform_info.python_version()}",
+                   f"host: {version}",
+                   f"screen: {screen.columns}x{screen.lines}",
+                   f"elapsed: {time.monotonic() - started:.1f}s"]
+        if log.exists():
+            lines = log.read_text(errors="ignore").splitlines()
+            records.append("peer events (last 40):")
+            records.extend("  " + line for line in lines[-40:])
+        records.append("inputs (last 40):")
+        records.extend("  " + " ".join(entry) for entry in recent[-40:])
+        for file in work.rglob("*.log"):
+            try:
+                lines = file.read_text(errors="ignore").splitlines()
+            except OSError:
+                continue
+            selected = [s[:400] for s in lines
+                        if any(k in s.lower() for k in ("peer", "clickable", "error", "warn"))]
+            if selected:
+                records.append(f"{file} (last 10):")
+                records.extend("  " + line for line in selected[-10:])
+        records.append("frame:")
+        records.append(frame())
+        return "\n".join(records)
+
+    def report():
+        text = diagnose()
+        print(text, flush=True)
+        directory = os.environ.get("CLICKABLE_DIAGNOSTICS")
+        if not directory:
+            return
+        path = Path(directory)
+        path.mkdir(parents=True, exist_ok=True)
+        name = ("session" if session else "home") + ("-glow-disabled" if glow_disabled else "")
+        (path / f"host-{name}{'-' + tag if tag else ''}-{int(time.time())}.txt").write_text(text + "\n")
 
     # Two spaces distinguish the popover from the sidebar, even as estimates load.
     initial_usage = "1,234 / 8,000  "
@@ -221,6 +307,8 @@ def exercise(work, session, glow_disabled=False):
             assert (cell.data, cell.fg, cell.bg) == (initial.data, initial.fg, initial.bg)
 
     log = work / "events"
+    scenario = ("session" if session else "home") + ("+glow-disabled" if glow_disabled else "")
+    print(f"scenario {scenario}{' ' + tag if tag else ''}: start", flush=True)
     try:
         resize(120, 36)
         expect("Build ·", 25)
@@ -331,14 +419,18 @@ def exercise(work, session, glow_disabled=False):
         key(b"\x1b[Z")
         expect("Build ·")
         tick()
+        # The model label is actionable across its text, but its left padding is not.
         point = pos("模")
         click((point[0]-1, point[1]))
-        assert "Search models" not in frame()
+        absent("Search models")
         for space in (pos(" Fixture"), pos(" Model")):
             click(space)
             expect("Search models")
             key(b"\x1b")
             tick()
+        absent("Search models")
+        # Dragging over the label selects text instead of activating it.
+        point = pos("模")
         mouse(point)
         mouse((point[0]+5, point[1]), 32)
         tick(.2)
@@ -347,17 +439,35 @@ def exercise(work, session, glow_disabled=False):
         mouse(point, 32)
         mouse(point, up=True)
         tick()
-        assert "Search models" not in frame()
+        absent("Search models")
         assert "selected" in log.read_text()
+        # A press on the label released over the agent label must not act.
+        point = pos("模")
         mouse(point)
         mouse(pos("Build"), up=True)
         tick()
-        assert "Build ·" in frame() and "Search models" not in frame()
-        click(point, 4)
-        assert "Search models" not in frame()
-        click(point, 2)
-        assert "Search models" not in frame() and "Switch model" not in frame()
+        assert "Build ·" in frame()
+        absent("Search models")
+        # Wheel input never opens the picker.
+        click(pos("模"), 4)
+        absent("Search models")
+        # Right-click is suppressed only by a selection that carries text. A
+        # drag that returns to its origin leaves an empty selection, and whether
+        # a press alone selects text is platform dependent, so drag forward and
+        # verify the live selection before asserting the menu stays closed.
+        point = pos("模")
+        mouse(point)
+        mouse((point[0]+8, point[1]), 32)
+        mouse((point[0]+8, point[1]), up=True)
         tick()
+        selected = selection()
+        assert selected["text"], selected
+        absent("Search models")
+        click(pos("模"), 2)
+        absent("Switch model")
+        absent("Search models")
+        # Left clicks keep working while text is selected.
+        point = pos("模")
         click((point[0]+1, point[1]))
         expect("Search models")
         key(b"\x1b")
@@ -366,7 +476,7 @@ def exercise(work, session, glow_disabled=False):
         resize(80, 28)
         mouse(pos("模"), up=True)
         tick()
-        assert "Search models" not in frame()
+        absent("Search models")
         old = pos("Build")
         key(b"\x18")
         tick(.12)
@@ -407,9 +517,10 @@ def exercise(work, session, glow_disabled=False):
             expect("✓ build")
             key(b"~")
             tick()
-            assert "✓ build" not in frame()
+            absent("✓ build")
             expect("Fixture session")
-            assert "% used" not in frame() and "%)" not in frame()
+            absent("% used")
+            absent("%)")
             key(b"hello")
             tick(.2)
             key(b"\r")
@@ -419,7 +530,7 @@ def exercise(work, session, glow_disabled=False):
             click(start)
             expect(initial_usage)
             click(start)
-            assert initial_usage not in frame()
+            absent(initial_usage)
             point = pos("15%)")
             def area():
                 x, y = point
@@ -446,13 +557,13 @@ def exercise(work, session, glow_disabled=False):
             click(pos(initial_usage))
             expect(initial_usage)
             click(point)
-            assert initial_usage not in frame()
+            absent(initial_usage)
             tick(.15)
-            assert area() == before
+            settle(area, before)
             click(point)
             expect(initial_usage)
             click((2, 4))
-            assert initial_usage not in frame()
+            absent(initial_usage)
             for _ in range(3):
                 mouse(point)
                 mouse(point, up=True)
@@ -467,7 +578,7 @@ def exercise(work, session, glow_disabled=False):
             mouse(editor, up=True)
             key(b"abc123")
             expect("abc123")
-            assert initial_usage not in frame()
+            absent(initial_usage)
             key(b"\x15")
             tick()
             click(point)
@@ -475,19 +586,19 @@ def exercise(work, session, glow_disabled=False):
             key(b"first-key")
             expect("first-key")
             tick()
-            assert initial_usage not in frame()
+            absent(initial_usage)
             key(b"\x15")
             tick()
             click(point)
             click(pos("模"), 0)
             expect("Search models")
-            assert initial_usage not in frame()
+            absent(initial_usage)
             key(b"\x1b")
             tick()
             click(point)
             click(pos("Build ·"), 2)
             expect("✓ build")
-            assert initial_usage not in frame()
+            absent(initial_usage)
             key(b"\x1b")
             tick()
             click(point)
@@ -517,7 +628,7 @@ def exercise(work, session, glow_disabled=False):
             click(heading)
             expect(initial_usage)
             click(pos("1,234 tokens"))
-            assert initial_usage not in frame()
+            absent(initial_usage)
             click(pos("15% used"))
             expect(initial_usage)
             side = pos("15% used")
@@ -533,19 +644,19 @@ def exercise(work, session, glow_disabled=False):
             click(side)
             assert pos(initial_usage) == summary_pos
             resize(120, 36)
-            assert initial_usage not in frame()
+            absent(initial_usage)
             resize(170, 38)
             click(pos("15% used"))
             expect(initial_usage)
             key(b"~")
             expect("Second session")
             tick()
-            assert initial_usage not in frame()
+            absent(initial_usage)
             key(b"~")
             expect("Fixture session")
             tick()
             resize(120, 36)
-            assert "15% used" not in frame()
+            absent("15% used")
             resize(170, 38)
             expect("15% used")
             key(b"clickable_stream_fixture_742")
@@ -560,7 +671,7 @@ def exercise(work, session, glow_disabled=False):
                 expect("Estimated")
             key(b"\x1b")
             tick()
-            assert updated_usage not in frame()
+            absent(updated_usage)
             resize(120, 36)
             key(b"@")
             tick()
@@ -568,7 +679,7 @@ def exercise(work, session, glow_disabled=False):
             expect(updated_usage)
             key(b"!")
             tick()
-            assert updated_usage not in frame()
+            absent(updated_usage)
             key(b"@")
             tick()
         click(pos("Build"), 2)
@@ -581,16 +692,15 @@ def exercise(work, session, glow_disabled=False):
         expect("✓ plan")
         key(b"!")
         tick()
-        assert "✓ plan" not in frame()
+        absent("✓ plan")
         assert "restored" in log.read_text()
         glow((4, 4), False)
         click(pos("Plan"))
         assert "Plan ·" in frame()
-        print("session" if session else "home", "passed", "(glow disabled)" if glow_disabled else "", flush=True)
+        print(f"scenario {scenario}{' ' + tag if tag else ''}: passed in {time.monotonic() - started:.1f}s", flush=True)
     except BaseException:
-        for file in work.rglob("*.log"):
-            print([s[:400] for s in file.read_text(errors="ignore").splitlines() if any(k in s.lower() for k in ["peer","clickable","error","warn"])][-10:])
-        print(frame(), log.read_text() if log.exists() else "no peer", flush=True)
+        print(f"scenario {scenario}{' ' + tag if tag else ''}: FAILED", flush=True)
+        report()
         raise
     finally:
         os.close(fd)
@@ -622,9 +732,18 @@ server = ThreadingHTTPServer(("127.0.0.1", 0), Fixture)
 threading.Thread(target=server.serve_forever, daemon=True).start()
 provider["options"]["baseURL"] = f"http://127.0.0.1:{server.server_port}/v1"
 
-for session in (False, True):
-    with tempfile.TemporaryDirectory(prefix="click-") as directory:
-        exercise(Path(directory).resolve(), session)
-
-with tempfile.TemporaryDirectory(prefix="click-") as directory:
-    exercise(Path(directory).resolve(), session=True, glow_disabled=True)
+scenarios = {
+    "home": {"session": False},
+    "session": {"session": True},
+    "glow": {"session": True, "glow_disabled": True},
+}
+selected = [name.strip() for name in os.environ.get("CLICKABLE_SCENARIOS", "home,session,glow").split(",") if name.strip()]
+unknown = [name for name in selected if name not in scenarios]
+if unknown:
+    raise SystemExit(f"unknown CLICKABLE_SCENARIOS: {', '.join(unknown)}")
+repeats = int(os.environ.get("CLICKABLE_REPEAT", "1"))
+for run in range(1, repeats + 1):
+    for name in selected:
+        tag = f"run {run}/{repeats}" if repeats > 1 else ""
+        with tempfile.TemporaryDirectory(prefix="click-") as directory:
+            exercise(Path(directory).resolve(), tag=tag, **scenarios[name])

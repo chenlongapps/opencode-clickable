@@ -14,6 +14,15 @@ export default {
     root.onMouse = peer
     let cleanup
     const control = (data) => {
+      if (data === "=") {
+        const selection = c.renderer.getSelection()
+        appendFileSync("events", `selection ${JSON.stringify({
+          active: !!selection?.isActive,
+          dragging: !!selection?.isDragging,
+          text: selection?.getSelectedText?.() ?? "",
+        })}\n`)
+        return true
+      }
       if (data === "?") {
         const selection = c.renderer.getSelection()
         if (selection?.getSelectedText()) appendFileSync("events", "selected\n")
