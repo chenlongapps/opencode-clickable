@@ -4,6 +4,7 @@
 
 <p align="center">
   <a href="https://www.npmjs.com/package/opencode-clickable" target="_blank" rel="noopener noreferrer"><img alt="npm" src="https://img.shields.io/npm/v/opencode-clickable?style=flat-square&logo=npm" /></a>
+  <a href="https://www.npmjs.com/package/opencode-clickable" target="_blank" rel="noopener noreferrer"><img alt="npm 月下载量" src="https://img.shields.io/npm/dm/opencode-clickable?style=flat-square" /></a>
   <a href="https://github.com/chenlongapps/opencode-clickable/actions/workflows/ci.yml" target="_blank" rel="noopener noreferrer"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/chenlongapps/opencode-clickable/ci.yml?style=flat-square&branch=main&label=ci" /></a>
   <a href="https://github.com/chenlongapps/opencode-clickable/blob/main/LICENSE" target="_blank" rel="noopener noreferrer"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-yellow?style=flat-square" /></a>
 </p>
