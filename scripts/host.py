@@ -149,14 +149,28 @@ def exercise(work, session, glow_disabled=False, tag="", solo=False):
         """Wait, bounded, for a rendered snapshot to converge."""
         wait_for(lambda: read() == expected, "rendered state did not settle", timeout)
 
-    def pos(label):
-        for y in reversed(range(screen.lines)):
+    def find_pos(label, rows=None):
+        for y in reversed(range(screen.lines) if rows is None else rows):
             line = ""
             for x in range(screen.columns):
                 line += screen.buffer[y][x].data
                 if line.endswith(label):
                     return x + 2 - len(label), y + 1
-        raise AssertionError(label)
+        return None
+
+    def pos(label, rows=None):
+        point = find_pos(label, rows)
+        assert point is not None, label
+        return point
+
+    def choose_native_variant(label):
+        expect("Select variant")
+        first = pos("Select variant")[1]
+        last = pos("Build ·")[1] - 1
+        rows = range(first, last)
+        wait_for(lambda: find_pos(label, rows) is not None,
+                 f"native variant picker did not render {label!r}")
+        click(pos(label, rows))
 
     def key(data):
         recent.append((f"{time.monotonic() - started:7.3f}", "key", repr(data)))
@@ -175,8 +189,30 @@ def exercise(work, session, glow_disabled=False, tag="", solo=False):
         mouse(point, button, True)
         tick()
 
+    def click_menu(label):
+        expect(label)
+        x, y = pos(label)
+        point = (x + 2, y)
+        # Move through the same terminal path as real hover before clicking.
+        # Waiting for the hover repaint proves the row is already hit-testable.
+        def background():
+            return screen.buffer[y-1][point[0]-1].bg
+        mouse((4, 4), 35)
+        tick(.12)
+        before = background()
+        mouse(point, 35)
+        wait_for(lambda: background() != before, f"menu row did not react to hover: {label!r}", 2)
+        click(point)
+
     def select_native_model(label, variant, hit=None):
-        click(pos(hit or label))
+        expect("Search models")
+        # Search explicitly: some hosts first render only the recent-model
+        # section. Use a partial query distinct from the actual result label.
+        key(("Long Unicode" if hit else "Other fi").encode())
+        result = hit or label
+        wait_for(lambda: find_pos(result) is not None,
+                 f"native model search did not render {label!r}")
+        click(pos(result))
         # Model metadata can update behind the native follow-up dialog.
         # Settle the picker transition before clicking the prompt again.
         wait_for(lambda: "Select variant" in frame() or
@@ -185,8 +221,7 @@ def exercise(work, session, glow_disabled=False, tag="", solo=False):
         if "Select variant" not in frame():
             tick(.3, lambda: "Select variant" in frame())
         if "Select variant" in frame():
-            expect(variant)
-            click(pos(variant))
+            choose_native_variant(variant)
             absent("Select variant")
         absent("Search models")
         expect(f"Build · {label}")
@@ -400,7 +435,13 @@ def exercise(work, session, glow_disabled=False, tag="", solo=False):
         click(pos("Recent models"))
         expect("Copy model ID")
         click(pos("Build"))
-        assert "Copy model ID" not in frame() and "Build ·" in frame()
+        absent("Copy model ID")
+        assert "Build ·" in frame()
+        # The outside click can create a native text selection. Clear it
+        # on blank terminal space before asserting a new right-click menu.
+        if selection()["text"]:
+            click((4, 4))
+            assert not selection()["text"], "outside-dismiss left a text selection"
         click(pos(" Model"), 2)
         expect("Switch model")
         key(b"\x1b")
@@ -437,18 +478,19 @@ def exercise(work, session, glow_disabled=False, tag="", solo=False):
         click(pos("build"))
         expect("Build ·")
         click(pos(" Model"), 2)
-        click(pos("Switch model"))
+        click_menu("Switch model")
         expect("Search models")
         select_native_model("Other fixture", "Default")
         click(pos("Other fixture"), 2)
         expect("✓ Other fixture")
-        click(pos("Switch model"))
+        click_menu("Switch model")
         expect("Search models")
         select_native_model(model, "low", hit="模")
         click(pos(" Model"), 2)
-        select_native_model("Other fixture", "Default")
+        click_menu("Other fixture")
+        expect("Build · Other fixture")
         click(pos("Other fixture"), 2)
-        click(pos("模"))
+        click_menu("模")
         expect(model)
         expect("· low")
         glow((4, 4))
@@ -465,7 +507,7 @@ def exercise(work, session, glow_disabled=False, tag="", solo=False):
         click(pos("low"))
         expect("Select variant")
         expect("Default")
-        click(pos("high"))
+        choose_native_variant("high")
         expect("· high")
         tick()
         click(pos("Build"))
