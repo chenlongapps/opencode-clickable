@@ -47,7 +47,7 @@ jobs:
 
   package:
     needs: changes
-    if: needs.changes.outputs.run != 'false'
+    if: ${{ !cancelled() && needs.changes.outputs.run != 'false' }}
     # Job-level groups keep a docs-only run from cancelling a code run.
     concurrency:
       group: clickable-ci-package-${{ github.event_name }}-${{ github.ref }}-${{ (github.event_name == 'push' || github.event_name == 'pull_request') && 'latest' || github.run_id }}

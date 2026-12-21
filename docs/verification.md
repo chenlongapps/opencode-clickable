@@ -35,7 +35,7 @@ In CI [#23](https://github.com/chenlongapps/opencode-clickable/actions/runs/5083
 
 On main pushes and pull requests, a lightweight job checks the Git diff. Only the two README files, the two README demos, and Markdown under `docs/` can skip packaging and the host matrix. Unknown comparisons run the full suite, as do manual CI runs and Release's reusable CI call. This skips jobs rather than filtering out the workflow, so the existing check names are preserved. Packaging and each host combination cancel superseded work for the same push branch or PR; docs-only checks never cancel an in-progress code check. Release jobs use separate groups.
 
-Transient glow assertions watch for rendered states while preserving the overlap and expiry expectations. The streaming fixture sends its final event only after the test observes the old usage in the open popover. Host failures record the traceback, the last PTY bytes and the rendered frame; process teardown bounds graceful termination and escalation. The host test step has a 12-minute timeout within an 18-minute job, leaving time to upload available diagnostics.
+Model switches wait for the native picker transition and complete any visible variant selection before using the prompt again. Transient glow assertions watch for rendered states while preserving the overlap and expiry expectations. The streaming fixture sends its final event only after the test observes the old usage in the open popover. Host failures record the traceback, the last PTY bytes and the rendered frame; process teardown bounds graceful termination and escalation. The host test step has a 12-minute timeout within an 18-minute job, leaving time to upload available diagnostics.
 
 ### Reproduce the checks
 

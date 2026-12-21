@@ -175,6 +175,22 @@ def exercise(work, session, glow_disabled=False, tag="", solo=False):
         mouse(point, button, True)
         tick()
 
+    def select_native_model(label, variant, hit=None):
+        click(pos(hit or label))
+        # Model metadata can update behind the native follow-up dialog.
+        # Settle the picker transition before clicking the prompt again.
+        wait_for(lambda: "Select variant" in frame() or
+                 ("Search models" not in frame() and f"Build · {label}" in frame()),
+                 f"native model picker did not settle for {label!r}")
+        if "Select variant" not in frame():
+            tick(.3, lambda: "Select variant" in frame())
+        if "Select variant" in frame():
+            expect(variant)
+            click(pos(variant))
+            absent("Select variant")
+        absent("Search models")
+        expect(f"Build · {label}")
+
     def selection(timeout=3):
         """Ask the peer plugin what the renderer currently selects.
 
@@ -423,21 +439,14 @@ def exercise(work, session, glow_disabled=False, tag="", solo=False):
         click(pos(" Model"), 2)
         click(pos("Switch model"))
         expect("Search models")
-        click(pos("Other fixture"))
-        if "Select variant" in frame():
-            click(pos("Default"))
-        expect("Build · Other fixture")
+        select_native_model("Other fixture", "Default")
         click(pos("Other fixture"), 2)
         expect("✓ Other fixture")
         click(pos("Switch model"))
         expect("Search models")
-        click(pos("模"))
-        if "Select variant" in frame():
-            click(pos("low"))
-        expect(model)
+        select_native_model(model, "low", hit="模")
         click(pos(" Model"), 2)
-        click(pos("Other fixture"))
-        expect("Build · Other fixture")
+        select_native_model("Other fixture", "Default")
         click(pos("Other fixture"), 2)
         click(pos("模"))
         expect(model)
