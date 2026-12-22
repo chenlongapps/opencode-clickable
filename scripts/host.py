@@ -1,4 +1,5 @@
 """Exercise the installed tarball via terminal input. Requires pyte and OpenCode 2."""
+import errno
 import fcntl
 import json
 import os
@@ -15,6 +16,7 @@ import tempfile
 import termios
 import time
 import threading
+import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pyte
@@ -32,6 +34,9 @@ provider = {
         "variants": {v: {"reasoningEffort": v} for v in ("low", "high")},
     }},
 }
+
+
+stream_finish = threading.Event()
 
 
 def exercise(work, session, glow_disabled=False, tag="", solo=False):
@@ -87,13 +92,31 @@ def exercise(work, session, glow_disabled=False, tag="", solo=False):
         os.chdir(work)
         os.execve(binary, args, env)
 
-    def tick(delay=.45):
+    tail = bytearray()
+
+    def tick(delay=.45, ready=None):
+        # Test after each read rather than sampling a transient after the deadline.
+
         end = time.monotonic() + delay
         while (left := end - time.monotonic()) > 0 and select.select([fd], [], [], left)[0]:
-            data = os.read(fd, 65536)
+            try:
+                data = os.read(fd, 65536)
+            except OSError as err:
+                if err.errno != errno.EIO:
+                    raise
+                raise RuntimeError("host PTY closed (EIO)") from err
             if not data:
-                raise RuntimeError("host exited")
+                raise RuntimeError("host PTY closed (EOF)")
+            tail.extend(data)
+            del tail[:-4096]
             stream.feed(data)
+            if ready is not None and ready():
+                return
+
+    def wait_for(ready, message, timeout=5):
+        if not ready():
+            tick(timeout, ready)
+        assert ready(), message
 
     def resize(width, height):
         screen.resize(lines=height, columns=width)
@@ -104,10 +127,7 @@ def exercise(work, session, glow_disabled=False, tag="", solo=False):
         return "\n".join(line.rstrip() for line in screen.display)
 
     def expect(label, timeout=5):
-        end = time.monotonic() + timeout
-        while label not in frame():
-            assert time.monotonic() < end, label
-            tick(.1)
+        wait_for(lambda: label in frame(), f"did not render {label!r}", timeout)
 
     def absent(label, timeout=2, stable=.3):
         """Wait until label leaves the frame, then require a quiet window.
@@ -127,19 +147,30 @@ def exercise(work, session, glow_disabled=False, tag="", solo=False):
 
     def settle(read, expected, timeout=2):
         """Wait, bounded, for a rendered snapshot to converge."""
-        end = time.monotonic() + timeout
-        while read() != expected:
-            assert time.monotonic() < end, "rendered state did not settle"
-            tick(.05)
+        wait_for(lambda: read() == expected, "rendered state did not settle", timeout)
 
-    def pos(label):
-        for y in reversed(range(screen.lines)):
+    def find_pos(label, rows=None):
+        for y in reversed(range(screen.lines) if rows is None else rows):
             line = ""
             for x in range(screen.columns):
                 line += screen.buffer[y][x].data
                 if line.endswith(label):
                     return x + 2 - len(label), y + 1
-        raise AssertionError(label)
+        return None
+
+    def pos(label, rows=None):
+        point = find_pos(label, rows)
+        assert point is not None, label
+        return point
+
+    def choose_native_variant(label):
+        expect("Select variant")
+        first = pos("Select variant")[1]
+        last = pos("Build ·")[1] - 1
+        rows = range(first, last)
+        wait_for(lambda: find_pos(label, rows) is not None,
+                 f"native variant picker did not render {label!r}")
+        click(pos(label, rows))
 
     def key(data):
         recent.append((f"{time.monotonic() - started:7.3f}", "key", repr(data)))
@@ -157,6 +188,43 @@ def exercise(work, session, glow_disabled=False, tag="", solo=False):
         mouse(point, button)
         mouse(point, button, True)
         tick()
+
+    def click_menu(label):
+        expect(label)
+        x, y = pos(label)
+        point = (x + 2, y)
+        # Move through the same terminal path as real hover before clicking.
+        # Waiting for the hover repaint proves the row is already hit-testable.
+        def background():
+            return screen.buffer[y-1][point[0]-1].bg
+        mouse((4, 4), 35)
+        tick(.12)
+        before = background()
+        mouse(point, 35)
+        wait_for(lambda: background() != before, f"menu row did not react to hover: {label!r}", 2)
+        click(point)
+
+    def select_native_model(label, variant, hit=None):
+        expect("Search models")
+        # Search explicitly: some hosts first render only the recent-model
+        # section. Use a partial query distinct from the actual result label.
+        key(("Long Unicode" if hit else "Other fi").encode())
+        result = hit or label
+        wait_for(lambda: find_pos(result) is not None,
+                 f"native model search did not render {label!r}")
+        click(pos(result))
+        # Model metadata can update behind the native follow-up dialog.
+        # Settle the picker transition before clicking the prompt again.
+        wait_for(lambda: "Select variant" in frame() or
+                 ("Search models" not in frame() and f"Build · {label}" in frame()),
+                 f"native model picker did not settle for {label!r}")
+        if "Select variant" not in frame():
+            tick(.3, lambda: "Select variant" in frame())
+        if "Select variant" in frame():
+            choose_native_variant(variant)
+            absent("Select variant")
+        absent("Search models")
+        expect(f"Build · {label}")
 
     def selection(timeout=3):
         """Ask the peer plugin what the renderer currently selects.
@@ -202,7 +270,8 @@ def exercise(work, session, glow_disabled=False, tag="", solo=False):
                    f"platform: {sys.platform} {platform_info.machine()} python {platform_info.python_version()}",
                    f"host: {version}",
                    f"screen: {screen.columns}x{screen.lines}",
-                   f"elapsed: {time.monotonic() - started:.1f}s"]
+                   f"elapsed: {time.monotonic() - started:.1f}s",
+                   f"last PTY bytes (escaped): {bytes(tail)!r}", traceback.format_exc()]
         if log.exists():
             lines = log.read_text(errors="ignore").splitlines()
             records.append("peer events (last 40):")
@@ -286,22 +355,28 @@ def exercise(work, session, glow_disabled=False, tag="", solo=False):
         tap(4)
         tap(4)
         tap(16)
-        tick(.15)
+        wait_for(lambda: row()[4].bg != before[4].bg and row()[16].bg != before[16].bg
+                 and row()[6].bg != row()[18].bg != before[18].bg,
+                 "coincident and independent glow did not overlap", .75)
         first = row()
         assert first[4].bg != before[4].bg and first[16].bg != before[16].bg
         assert first[6].bg != first[18].bg != before[18].bg
 
+        tick(.12)
         tap(4, 2)
         tap(28)
-        tick(.1)
+        wait_for(lambda: all(row()[x].bg != before[x].bg for x in (4, 16, 28))
+                 and row()[6].bg != row()[18].bg, "mixed-button glow did not overlap", .75)
         mixed = row()
         assert all(mixed[x].bg != before[x].bg for x in (4, 16, 28))
         assert mixed[6].bg != mixed[18].bg
-        tick(.29)
-        tail = row()
-        assert tail[4].bg == before[4].bg and tail[16].bg == before[16].bg
-        assert tail[7].bg != before[7].bg and tail[28].bg != before[28].bg
-        tick(.3)
+        wait_for(lambda: row()[4].bg == before[4].bg and row()[16].bg == before[16].bg
+                 and row()[7].bg != before[7].bg and row()[28].bg != before[28].bg,
+                 "older glow did not expire before newer glow", .8)
+        tail_frame = row()
+        assert tail_frame[4].bg == before[4].bg and tail_frame[16].bg == before[16].bg
+        assert tail_frame[7].bg != before[7].bg and tail_frame[28].bg != before[28].bg
+        settle(row, before)
         for x, cell in row().items():
             initial = before[x]
             assert (cell.data, cell.fg, cell.bg) == (initial.data, initial.fg, initial.bg)
@@ -360,7 +435,13 @@ def exercise(work, session, glow_disabled=False, tag="", solo=False):
         click(pos("Recent models"))
         expect("Copy model ID")
         click(pos("Build"))
-        assert "Copy model ID" not in frame() and "Build ·" in frame()
+        absent("Copy model ID")
+        assert "Build ·" in frame()
+        # The outside click can create a native text selection. Clear it
+        # on blank terminal space before asserting a new right-click menu.
+        if selection()["text"]:
+            click((4, 4))
+            assert not selection()["text"], "outside-dismiss left a text selection"
         click(pos(" Model"), 2)
         expect("Switch model")
         key(b"\x1b")
@@ -397,25 +478,19 @@ def exercise(work, session, glow_disabled=False, tag="", solo=False):
         click(pos("build"))
         expect("Build ·")
         click(pos(" Model"), 2)
-        click(pos("Switch model"))
+        click_menu("Switch model")
         expect("Search models")
-        click(pos("Other fixture"))
-        if "Select variant" in frame():
-            click(pos("Default"))
-        expect("Build · Other fixture")
+        select_native_model("Other fixture", "Default")
         click(pos("Other fixture"), 2)
         expect("✓ Other fixture")
-        click(pos("Switch model"))
+        click_menu("Switch model")
         expect("Search models")
-        click(pos("模"))
-        if "Select variant" in frame():
-            click(pos("low"))
-        expect(model)
+        select_native_model(model, "low", hit="模")
         click(pos(" Model"), 2)
-        click(pos("Other fixture"))
+        click_menu("Other fixture")
         expect("Build · Other fixture")
         click(pos("Other fixture"), 2)
-        click(pos("模"))
+        click_menu("模")
         expect(model)
         expect("· low")
         glow((4, 4))
@@ -432,7 +507,7 @@ def exercise(work, session, glow_disabled=False, tag="", solo=False):
         click(pos("low"))
         expect("Select variant")
         expect("Default")
-        click(pos("high"))
+        choose_native_variant("high")
         expect("· high")
         tick()
         click(pos("Build"))
@@ -690,12 +765,14 @@ def exercise(work, session, glow_disabled=False, tag="", solo=False):
             absent("15% used")
             resize(180, 50)
             expect("15% used")
+            stream_finish.clear()
             key(b"clickable_stream_fixture_742")
             tick(.2)
             key(b"\r")
             expect("Streaming")
             click(pos("15% used"))
             expect(initial_usage)
+            stream_finish.set()
             expect(updated_usage)
             expect("27.9%")
             if usage:
@@ -734,12 +811,28 @@ def exercise(work, session, glow_disabled=False, tag="", solo=False):
         report()
         raise
     finally:
+        stream_finish.set()
         os.close(fd)
-        try:
-            os.killpg(pid, signal.SIGTERM)
-        except ProcessLookupError:
-            pass
-        os.waitpid(pid, 0)
+        # pty.fork() makes the child a session leader. Fall back to its PID
+        # if teardown races child startup, and never block indefinitely on it.
+        for sig, timeout in ((signal.SIGTERM, 3), (signal.SIGKILL, 2)):
+            try:
+                os.killpg(pid, sig)
+            except ProcessLookupError:
+                try:
+                    os.kill(pid, sig)
+                except ProcessLookupError:
+                    pass
+            deadline = time.monotonic() + timeout
+            while time.monotonic() < deadline:
+                if os.waitpid(pid, os.WNOHANG)[0] == pid:
+                    break
+                time.sleep(.05)
+            else:
+                continue
+            break
+        else:
+            raise RuntimeError(f"OpenCode PTY process {pid} did not exit after SIGKILL")
 
 
 class Fixture(BaseHTTPRequestHandler):
@@ -751,8 +844,8 @@ class Fixture(BaseHTTPRequestHandler):
         self.end_headers()
         content = "Streaming" if second else "Done."
         for delta, finish in [({"role": "assistant", "content": content}, None), ({}, "stop")]:
-            if second and finish:
-                time.sleep(2)
+            if second and finish and not stream_finish.wait(timeout=20):
+                return  # Expectation exposes a missing release; never hang the fixture.
             data = {"id":"chatcmpl-test","object":"chat.completion.chunk","model":"fixture",
                     "choices":[{"index":0,"delta":delta,"finish_reason":finish}],
                     "usage":{"prompt_tokens":tokens,"prompt_tokens_details":{"cached_tokens":600},

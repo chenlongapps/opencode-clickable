@@ -29,6 +29,14 @@ The suite now drags forward across the label, confirms through the peer probe th
 
 After the change, the packaged archive passed the full suite on macOS arm64 with 2.5.1 and with a locally installed 2.5.0. The glow-disabled scenario, the one that failed on runners, passed 10 consecutive runs on 2.5.1. Linux coverage in this change comes from the CI matrix only.
 
+### Runner capacity and CI triggers
+
+In CI [#23](https://github.com/chenlongapps/opencode-clickable/actions/runs/50837456736) and [#24](https://github.com/chenlongapps/opencode-clickable/actions/runs/50837472522), three macOS jobs were cancelled with no assigned runner or executed steps. Their check annotations say the hosted jobs were not acquired after multiple attempts and cite macOS arm64 capacity constraints. Packaging, all Linux jobs, and every macOS job that actually acquired a runner passed. These cancellations are distinct from the earlier test assertion failure; a longer in-job timeout cannot fix runner acquisition.
+
+On main pushes and pull requests, a lightweight job checks the Git diff. Only the two README files, the two README demos, and Markdown under `docs/` can skip packaging and the host matrix. Unknown comparisons run the full suite, as do manual CI runs and Release's reusable CI call. This skips jobs rather than filtering out the workflow, so the existing check names are preserved. Packaging and each host combination cancel superseded work for the same push branch or PR; docs-only checks never cancel an in-progress code check. Release jobs use separate groups.
+
+Model switches wait for hit-testable menu rows, searchable model results and any native variant picker before using the prompt again. Variant options are located inside the picker rather than on the underlying prompt. Transient glow assertions watch for rendered states while preserving the overlap and expiry expectations. The streaming fixture sends its final event only after the test observes the old usage in the open popover. Host failures record the traceback, the last PTY bytes and the rendered frame; process teardown bounds graceful termination and escalation. The host test step has a 12-minute timeout within an 18-minute job, leaving time to upload available diagnostics.
+
 ### Reproduce the checks
 
 Follow [Development](../README.md#development). Use the same archive for each host and change `OPENCODE_BIN` to the absolute path of each binary. The PTY suite needs a POSIX environment, symlinks and permission to start a local standalone server.

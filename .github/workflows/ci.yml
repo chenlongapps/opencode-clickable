@@ -3,6 +3,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
   workflow_call:
     outputs:
       digest:
@@ -14,7 +15,43 @@ permissions:
   contents: read
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.scope.outputs.run }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        if: github.event_name == 'push' || github.event_name == 'pull_request'
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Decide whether to run tests
+        id: scope
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          # Fail open to the complete suite when a comparison is unavailable.
+          # Treat moves as delete + add so renaming code to docs cannot skip CI.
+          python3 scripts/ci-scope.py >> "$GITHUB_OUTPUT" || {
+            echo "::warning::Could not classify changes; running full CI."
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          }
+        if: github.event_name == 'push' || github.event_name == 'pull_request'
+      - name: Always test manual and release runs
+        if: github.event_name != 'push' && github.event_name != 'pull_request'
+        run: echo "Manual/reusable runs always run the full suite."
+
   package:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.run != 'false' }}
+    # Job-level groups keep a docs-only run from cancelling a code run.
+    concurrency:
+      group: clickable-ci-package-${{ github.event_name }}-${{ github.ref }}-${{ (github.event_name == 'push' || github.event_name == 'pull_request') && 'latest' || github.run_id }}
+      cancel-in-progress: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
@@ -69,7 +106,10 @@ jobs:
         os: [ubuntu-latest, macos-latest]
         version: ['2.5.0', '2.5.1', '2.6.0']
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 10
+    timeout-minutes: 18
+    concurrency:
+      group: clickable-ci-host-${{ github.event_name }}-${{ github.ref }}-${{ matrix.os }}-${{ matrix.version }}-${{ (github.event_name == 'push' || github.event_name == 'pull_request') && 'latest' || github.run_id }}
+      cancel-in-progress: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -131,6 +171,7 @@ jobs:
           test "$("$bin" --version)" = "opencode v$VERSION"
           echo "OPENCODE_BIN=$bin" >> "$GITHUB_ENV"
       - name: Run host integration tests
+        timeout-minutes: 12
         env:
           CLICKABLE_DIAGNOSTICS: ${{ runner.temp }}/diagnostics
         run: npm run test:host -- ./*.tgz
