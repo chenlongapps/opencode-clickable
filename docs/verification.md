@@ -18,7 +18,7 @@
 
 During the review, `opencode plugin add opencode-clickable@latest` installed npm version `0.1.0` in a temporary profile and wrote the package specifier to the global `cli.json`. Separate PTY checks exercised a clean source checkout via file URL and the installed package with `options.clickGlow` set to `false`. Both opened the model picker and context menu. The default checkout showed glow and the configured package suppressed it.
 
-CI targets `ubuntu-latest` and `macos-latest` with 2.5.0, 2.5.1, 2.6.0 and 2.7.0. A matrix entry records coverage, not a passing result. In [run 49755241028](https://github.com/chenlongapps/opencode-clickable/actions/runs/49755241028), packaging and three host jobs passed. The macOS 2.5.1 job failed. The local pass does not resolve that failure. See [CI history](https://github.com/chenlongapps/opencode-clickable/actions/workflows/ci.yml) for subsequent runs.
+CI targets `ubuntu-latest` with 2.5.0, 2.5.1, 2.6.0 and 2.7.0. macOS arm64 coverage comes from local runs only, because hosted macOS runners are frequently unavailable and GitHub caps their capacity. A matrix entry records coverage, not a passing result. In [run 49755241028](https://github.com/chenlongapps/opencode-clickable/actions/runs/49755241028), packaging and three host jobs passed. The macOS 2.5.1 job failed. The local pass does not resolve that failure. See [CI history](https://github.com/chenlongapps/opencode-clickable/actions/workflows/ci.yml) for subsequent runs.
 
 ### macOS host flake
 

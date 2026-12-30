@@ -20,7 +20,7 @@
 
 - **移除版本白名单。** 0.1.3 及更早在 `src/ui/mouse-events.ts` 用 `/^2\.[56]\.\d+$/` 校验宿主版本，2.7.0 因此完全静默。现在只保留运行时能力检查：`renderer.useMouse === true`，以及 `host.ts` 中逐项核对的 `currentRenderable`、`onMouse`、`root._mouseListener`、`router`、`model`、`keymap`、`data.location`、`hitTest`、`withResolvedChars` 等方法是否存在。缺少任一接口时安全降级，不改动原生监听器。
 - `scripts/host.py` 原以 `"2.6." in version` 判断底部是否显示缓存率，改为按主次版本号比较，覆盖 2.7。
-- `.github/workflows/ci.yml` 的 host matrix 增加 2.7.0。
+- `.github/workflows/ci.yml` 的 host matrix 增加 2.7.0，并移除 macOS：托管 macOS runner 经常长时间分配不到，导致 2.6.0 的 job 两次在 15 分钟后被取消。CI 现在只跑 `ubuntu-latest`，macOS arm64 的覆盖由本地 PTY 完整套件提供。
 
 ## OpenCode 源码核对
 
@@ -37,5 +37,5 @@
 
 - Node 26.15.0 下 `npm run check`、`npm test`（45/45）、`npm pack`、`npm run check:package` 和 `git diff --check` 通过。`tests/tui.test.ts` 现在断言 2.4.9、2.5.0、2.6.1、2.7.0、3.0.0 及预发布版都走同一能力检查，并单独验证 `useMouse` 缺失或关闭、`hitTest` 与 `currentRenderBuffer` 缺失时保留原监听器。
 - 2.7.0 上打包安装后跑完整 PTY 套件：home 47.6s、session 77.7s、关闭光效的 session 77.6s、solo 7.7s，全部通过。
-- **未验证**包括联网模型、实际系统剪贴板送达、实体终端逐帧闪烁、长时间堆内存与 CPU 曲线、Linux 与远程 CI、`/btw` 旁支会话内的点击行为。
+- **未验证**包括联网模型、实际系统剪贴板送达、实体终端逐帧闪烁、长时间堆内存与 CPU 曲线、远程 macOS CI（已从工作流移除）、`/btw` 旁支会话内的点击行为。
 - 移除版本门控后，未来版本若改动私有接口，插件可能部分静默失效而不是整体停用。能力检查覆盖用到的每个入口，遇到不匹配时只跳过对应功能。
