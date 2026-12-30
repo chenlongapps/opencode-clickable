@@ -40,7 +40,6 @@ export function isPainted(c: Context, n: Label, x: number, y: number) {
 }
 
 export function subscribe(c: Context, receive: Listener, cancel: () => void, unload: () => void) {
-  // Verified 2.5.0, 2.5.1 and 2.6.0. Permit stable patches only with matching capabilities.
   if (!supportsMouse(c)) return
   const r = c.renderer
   const root = r.root as unknown as Root

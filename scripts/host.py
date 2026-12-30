@@ -25,6 +25,7 @@ binary = shutil.which(os.environ.get("OPENCODE_BIN", "opencode"))
 archive = Path(sys.argv[1]).resolve()
 version = subprocess.check_output([binary, "--version"], text=True).strip()
 print(version, flush=True)
+new_footer = tuple(int(part) for part in version.rsplit(" ", 1)[-1].lstrip("v").split(".")[:2]) >= (2, 6)
 model = "模型 Fixture Model With A Long Unicode Name"
 provider = {
     "npm": "@ai-sdk/openai-compatible", "name": "Fixture Provider",
@@ -624,7 +625,7 @@ def exercise(work, session, glow_disabled=False, tag="", solo=False):
             key(b"\r")
             expect("1.2K (15%)", 15)
             tick()
-            if "2.6." in version:
+            if new_footer:
                 expect("50% cache")
                 click(pos("50% cache"))
                 absent(initial_usage)
@@ -721,7 +722,7 @@ def exercise(work, session, glow_disabled=False, tag="", solo=False):
             expect("15% used")
             if usage:
                 expect("Token Usage")
-            if "2.6." in version:
+            if new_footer:
                 expect("50% cached")
                 click(pos("50% cached"))
                 absent(initial_usage)

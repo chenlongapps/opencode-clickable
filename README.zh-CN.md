@@ -21,7 +21,7 @@
 
 ### 安装
 
-需要 **OpenCode 2.5.x 或 2.6.x 稳定版**，并启用鼠标输入。终端须能转发鼠标事件。
+请在 OpenCode 中启用鼠标输入，并使用能转发鼠标事件的终端。插件在运行时检查宿主能力，不限制 OpenCode 版本。
 
 ```bash
 opencode plugin add opencode-clickable@latest
@@ -101,14 +101,14 @@ OPENCODE_CLICKABLE_GLOW=0 opencode
 
 ### 兼容性
 
-- 已在 macOS arm64 和 Linux arm64 容器中验证 OpenCode **2.5.0 和 2.5.1**。另在 macOS arm64 上验证了 **2.6.0** 与 OpenTUI 0.9.18。两个系列的其他稳定补丁版须通过宿主能力和布局检查。其他版本系列及预发布版不会启用插件。
-- 上下文气泡已在 macOS arm64 的 2.5.1 和 2.6.0 上验证，需要原生底部或侧栏布局，以及宿主的 OpenTUI 和 Solid 支持。
+- 已在 macOS arm64 和 Linux arm64 容器中验证 OpenCode **2.5.0 和 2.5.1**。另在 macOS arm64 上验证了 **2.6.0** 和 **2.7.0**，均使用 OpenTUI 0.9.18。宿主接口或布局变化可能影响部分功能。
+- 上下文气泡已在 macOS arm64 的 2.5.1、2.6.0 和 2.7.0 上验证，需要原生底部或侧栏布局，以及宿主的 OpenTUI 和 Solid 支持。
 - 终端须转发按下和松开事件。视设置而定，VS Code 集成终端和 iTerm2 可能拦截右键并显示自己的菜单。两者均未单独验证。
 - 私有 API 变化可能导致标签、部分菜单操作或柔光失效。其他平台和终端组合尚未验证。
 
 ### 开发
 
-准备 Node.js 26.4+、npm、Python 3.11+ 和 OpenCode 2.5.x 或 2.6.x 可执行文件。在仓库根目录运行以下命令。
+准备 Node.js 26.4+、npm、Python 3.11+ 和待测试的 OpenCode 可执行文件。在仓库根目录运行以下命令。
 
 ```bash
 npm ci --ignore-scripts

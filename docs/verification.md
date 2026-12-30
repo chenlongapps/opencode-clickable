@@ -7,6 +7,7 @@
 | Environment | OpenCode | Evidence |
 | --- | --- | --- |
 | macOS arm64 | 2.5.1, 2.6.0 | [Compatibility review](compatibility-2.6.zh-CN.md) with isolated PTYs and Token Usage 0.5.45. |
+| macOS arm64 | 2.7.0 | [Compatibility review](compatibility-2.7.zh-CN.md): version gate removed, packaged full PTY suite passed on 2026-12-30. |
 | macOS arm64 | 2.5.0, 2.5.1 | Previously tested by the project |
 | Linux arm64 container | 2.5.0, 2.5.1 | Previously tested by the project |
 | Linux x86_64 PTY | 2.5.0, 2.5.1 | Mouse manager refactor: packaged home, session and glow-disabled session checks passed on both versions. |
@@ -17,7 +18,7 @@
 
 During the review, `opencode plugin add opencode-clickable@latest` installed npm version `0.1.0` in a temporary profile and wrote the package specifier to the global `cli.json`. Separate PTY checks exercised a clean source checkout via file URL and the installed package with `options.clickGlow` set to `false`. Both opened the model picker and context menu. The default checkout showed glow and the configured package suppressed it.
 
-CI targets `ubuntu-latest` and `macos-latest` with 2.5.0, 2.5.1 and 2.6.0. A matrix entry records coverage, not a passing result. In [run 49755241028](https://github.com/chenlongapps/opencode-clickable/actions/runs/49755241028), packaging and three host jobs passed. The macOS 2.5.1 job failed. The local pass does not resolve that failure. See [CI history](https://github.com/chenlongapps/opencode-clickable/actions/workflows/ci.yml) for subsequent runs.
+CI targets `ubuntu-latest` and `macos-latest` with 2.5.0, 2.5.1, 2.6.0 and 2.7.0. A matrix entry records coverage, not a passing result. In [run 49755241028](https://github.com/chenlongapps/opencode-clickable/actions/runs/49755241028), packaging and three host jobs passed. The macOS 2.5.1 job failed. The local pass does not resolve that failure. See [CI history](https://github.com/chenlongapps/opencode-clickable/actions/workflows/ci.yml) for subsequent runs.
 
 ### macOS host flake
 
@@ -56,7 +57,7 @@ The default host test omits Token Usage. To repeat the combined check, set `TOKE
 
 ### Limits and manual checks
 
-Only stable 2.5.x and 2.6.x hosts with mouse input enabled pass the version gate. Earlier versions were not tested. Other release lines and prereleases stay inactive. Repeat the suite for new patches because private host interfaces and prompt layout can change.
+The plugin checks mouse input and host capabilities without filtering version strings. Repeat the suite for new releases because private host interfaces and prompt layout can change.
 
 A PTY bypasses terminal application preferences. For each real terminal, record OS, architecture, OpenCode and terminal versions, any multiplexer and mouse settings. Check both themes, both buttons, text dragging, menu scrolling, dismissal and clipboard delivery. Check glow over the prompt, blank space and dialogs, then disable it and repeat label clicks.
 

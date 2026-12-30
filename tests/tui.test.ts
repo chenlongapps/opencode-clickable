@@ -115,14 +115,8 @@ test("reload chains the original listener once and restores it on cleanup", () =
   assert.equal(root._mouseListener, previous)
 })
 
-test("unsupported hosts keep their original mouse listener", () => {
-  const { context, root, previous } = host("2.4.9")
-  assert.equal(plugin.setup(context), undefined)
-  assert.equal(root._mouseListener, previous)
-})
-
-test("patch releases still need the same capabilities", () => {
-  for (const version of ["2.5.0", "2.5.99", "2.6.0", "2.6.1"]) {
+test("mouse interaction works independently of the host version", () => {
+  for (const version of ["2.4.9", "2.5.0", "2.6.1", "2.7.0", "3.0.0-beta", "3.0.0", "unknown"]) {
     const h = host(version)
     const dispose = plugin.setup(h.context)
     h.send("down", 8)
@@ -131,10 +125,10 @@ test("patch releases still need the same capabilities", () => {
     dispose?.()
     assert.equal(h.listeners.size, 0)
   }
-  for (const version of ["2.5.1-beta", "2.6.0-beta", "2.7.0", "3.0.0", "unknown"]) {
-    assert.equal(plugin.setup(host(version).context), undefined)
-  }
-  for (const missing of [{ useMouse: false }, { hitTest: null }, { currentRenderBuffer: {} }]) {
+})
+
+test("disabled mouse input or missing label capabilities leave the listener untouched", () => {
+  for (const missing of [{ useMouse: false }, { useMouse: undefined }, { hitTest: null }, { currentRenderBuffer: {} }]) {
     const h = host()
     Object.assign(h.context.renderer, missing)
     assert.equal(plugin.setup(h.context), undefined)

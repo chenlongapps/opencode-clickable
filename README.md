@@ -21,7 +21,7 @@
 
 ### Installation
 
-Requires **stable OpenCode 2.5.x or 2.6.x** with mouse input enabled and a terminal that forwards mouse events.
+Enable mouse input in OpenCode and use a terminal that forwards mouse events. The plugin checks host capabilities at runtime without restricting OpenCode versions.
 
 ```bash
 opencode plugin add opencode-clickable@latest
@@ -101,14 +101,14 @@ For a persistent setting, add `export OPENCODE_CLICKABLE_GLOW=0` to your shell p
 
 ### Compatibility
 
-- Tested with OpenCode **2.5.0 and 2.5.1** on macOS arm64 and Linux arm64 (container). OpenCode **2.6.0** was tested on macOS arm64 with OpenTUI 0.9.18. Other stable patches in these two series depend on host capabilities and layout. Other release lines and prereleases stay inactive.
-- The popover was tested on macOS arm64 with 2.5.1 and 2.6.0. It requires the native footer or sidebar layout and host support for OpenTUI and Solid.
+- Tested with OpenCode **2.5.0 and 2.5.1** on macOS arm64 and Linux arm64 (container). OpenCode **2.6.0** and **2.7.0** were tested on macOS arm64 with OpenTUI 0.9.18. Changes to host APIs or layout can affect individual features.
+- The popover was tested on macOS arm64 with 2.5.1, 2.6.0 and 2.7.0. It requires the native footer or sidebar layout and host support for OpenTUI and Solid.
 - Both press and release must reach OpenCode. The VS Code integrated terminal and iTerm2 may intercept right clicks for their own menus, depending on settings. Neither has been verified here.
 - Private API changes may disable labels, individual menu actions or glow. Other platforms and terminal combinations remain unverified.
 
 ### Development
 
-Use Node.js 26.4+, npm, Python 3.11+ and an OpenCode 2.5.x or 2.6.x binary. Run from the checkout.
+Use Node.js 26.4+, npm, Python 3.11+ and the OpenCode binary you want to test. Run from the checkout.
 
 ```bash
 npm ci --ignore-scripts
